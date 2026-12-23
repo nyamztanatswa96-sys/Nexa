@@ -1,0 +1,8 @@
+{
+  "name": " Nexa",
+  "description": "Social e-commerce, shoppable video reels, creator rewards, curated marketplace, and personalized category profiles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,194 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads/writes by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'handle', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'name', 'handle', 'bio', 'location', 'avatarUrl', 'category',
+          'followers', 'following', 'verified', 'privateProfile',
+          'walletBalance', 'leeBalance', 'streakDays', 'selectedCategories', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 40
+        && data.handle.matches('^@[a-zA-Z0-9._\\-]+$')
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 150))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 80))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 600))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 40))
+        && (!('followers' in data) || (data.followers is number && data.followers >= 0))
+        && (!('following' in data) || (data.following is number && data.following >= 0))
+        && (!('verified' in data) || (data.verified is bool))
+        && (!('privateProfile' in data) || (data.privateProfile is bool))
+        && (!('walletBalance' in data) || (data.walletBalance is number && data.walletBalance >= 0))
+        && (!('leeBalance' in data) || (data.leeBalance is number && data.leeBalance >= 0))
+        && (!('streakDays' in data) || (data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 365))
+        && (!('selectedCategories' in data) || (
+          data.selectedCategories is list
+          && data.selectedCategories.size() <= 10
+          && (data.selectedCategories.size() == 0 || data.selectedCategories[0] is string)
+        ))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'shippingAddress', 'connectedWallet', 'updatedAt'])
+        && data.uid is string && data.uid == userId
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && (!('shippingAddress' in data) || (data.shippingAddress is string && data.shippingAddress.size() <= 240))
+        && (!('connectedWallet' in data) || (data.connectedWallet is string && data.connectedWallet.size() <= 80))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrder(data, userId, orderId) {
+      return data.keys().hasAll(['id', 'ownerId', 'status', 'total', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'status', 'paymentMethod', 'total', 'rewardEarned', 'itemCount', 'summaryTitle', 'createdAt'])
+        && data.id is string && data.id == orderId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.status in ['Confirmed', 'Preparing', 'Shipped']
+        && data.total is number && data.total >= 0 && data.total <= 1000000
+        && (!('rewardEarned' in data) || (data.rewardEarned is number && data.rewardEarned >= 0))
+        && (!('itemCount' in data) || (data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 500))
+        && (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 80))
+        && (!('summaryTitle' in data) || (data.summaryTitle is string && data.summaryTitle.size() <= 120))
+        && data.createdAt == request.time;
+    }
+
+    function isValidReel(data, reelId) {
+      return data.keys().hasAll(['id', 'ownerId', 'creatorName', 'creatorHandle', 'caption', 'category', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'creatorName', 'creatorHandle', 'caption', 'category', 'mediaUrl', 'soundTrack', 'featuredProductId', 'overlayVariant', 'likes', 'views', 'createdAt'])
+        && data.id is string && data.id == reelId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80
+        && data.creatorHandle is string && data.creatorHandle.size() >= 2 && data.creatorHandle.size() <= 40
+        && data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 300
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 600))
+        && (!('soundTrack' in data) || (data.soundTrack is string && data.soundTrack.size() <= 100))
+        && (!('featuredProductId' in data) || (data.featuredProductId is string && data.featuredProductId.size() <= 128))
+        && (!('overlayVariant' in data) || (data.overlayVariant in ['tips', 'card', 'wide-cta']))
+        && (!('likes' in data) || (data.likes is number && data.likes >= 0))
+        && (!('views' in data) || (data.views is number && data.views >= 0))
+        && data.createdAt == request.time;
+    }
+
+    function isValidReview(data, reviewId) {
+      return data.keys().hasAll(['id', 'ownerId', 'authorName', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'authorName', 'rating', 'comment', 'createdAt'])
+        && data.id is string && data.id == reviewId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 300
+        && data.createdAt == request.time;
+    }
+
+    // Users public profile document (strict owner read/write to protect balance/settings)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId);
+      allow update: if isVerifiedUser() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'handle', 'bio', 'location', 'avatarUrl', 'category',
+          'followers', 'following', 'verified', 'privateProfile',
+          'walletBalance', 'leeBalance', 'streakDays', 'selectedCategories', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Split PII subcollection: strictly owner-only
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId)
+          && isValidPrivateInfo(incoming(), userId);
+        allow update: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId)
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'shippingAddress', 'connectedWallet', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // Owner-scoped order records (status terminal lock once Shipped)
+      match /orders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(userId) && isValidId(orderId) && isOwner(userId)
+          && isValidOrder(incoming(), userId, orderId);
+        allow update: if isVerifiedUser() && isValidId(userId) && isValidId(orderId) && isOwner(userId)
+          && existing().status != 'Shipped'
+          && isValidOrder(incoming(), userId, orderId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod']);
+        allow delete: if false;
+      }
+    }
+
+    // Published reels
+    match /reels/{reelId} {
+      allow get: if isValidId(reelId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(reelId) && isValidReel(incoming(), reelId);
+      allow update: if isVerifiedUser() && isValidId(reelId)
+        && isValidReel(incoming(), reelId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'category', 'overlayVariant', 'likes', 'views']);
+      allow delete: if isVerifiedUser() && isValidId(reelId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Nexa Shop customer reviews
+    match /shopReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(reviewId) && isValidReview(incoming(), reviewId);
+      allow update: if isVerifiedUser() && isValidId(reviewId)
+        && isValidReview(incoming(), reviewId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment']);
+      allow delete: if isVerifiedUser() && isValidId(reviewId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Startup connectivity check sentinel (read-only health probe)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}

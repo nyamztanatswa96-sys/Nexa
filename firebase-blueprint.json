@@ -1,0 +1,268 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly readable non-PII creator profile metadata for Nexa members.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^@[a-zA-Z0-9._\\-]+$"
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "followers": {
+          "type": "number"
+        },
+        "following": {
+          "type": "number"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "privateProfile": {
+          "type": "boolean"
+        },
+        "walletBalance": {
+          "type": "number"
+        },
+        "leeBalance": {
+          "type": "number"
+        },
+        "streakDays": {
+          "type": "number"
+        },
+        "selectedCategories": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "handle", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Strictly owner-only private PII record isolated from public profiles.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "shippingAddress": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "connectedWallet": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "ReelPost": {
+      "title": "ReelPost",
+      "description": "User-published shoppable video/photo reel stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "creatorHandle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "mediaUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "soundTrack": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "featuredProductId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "overlayVariant": {
+          "type": "string",
+          "enum": ["tips", "card", "wide-cta"]
+        },
+        "likes": {
+          "type": "number"
+        },
+        "views": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "creatorName", "creatorHandle", "caption", "category", "createdAt"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Owner-scoped Nexa Market & Nexa Shop purchase order.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Confirmed", "Preparing", "Shipped"]
+        },
+        "paymentMethod": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "total": {
+          "type": "number"
+        },
+        "rewardEarned": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "summaryTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "status", "total", "createdAt"]
+    },
+    "ShopReview": {
+      "title": "ShopReview",
+      "description": "Customer review for Nexa Shop ads profile.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "authorName", "rating", "comment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Member profile documents and balance summary owned strictly by {userId}."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "UserPrivateInfo" },
+      "description": "Owner-only PII document containing email, phone, and shipping address."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "OrderRecord" },
+      "description": "Owner-only checkout order history for Market and Nexa Shop."
+    },
+    "/reels/{reelId}": {
+      "schema": { "$ref": "ReelPost" },
+      "description": "Published creator reels displayed in the Nexa Watch feed."
+    },
+    "/shopReviews/{reviewId}": {
+      "schema": { "$ref": "ShopReview" },
+      "description": "Verified member reviews on the Nexa Shop ads profile."
+    }
+  }
+}
