@@ -67,6 +67,165 @@ async function startServer() {
     });
   });
 
+  app.get('/api/music/search', async (req: Request, res: Response) => {
+    const rawTerm = typeof req.query.term === 'string' ? req.query.term.trim().slice(0, 80) : '';
+    if (!rawTerm) {
+      res.status(400).json({ error: 'Provide a search term.' });
+      return;
+    }
+
+    const tracks: Array<{
+      id: string;
+      title: string;
+      artist: string;
+      albumOrSource: string;
+      genre: string;
+      artworkUrl: string;
+      previewUrl: string;
+      durationSec: number;
+      deezerId?: string;
+      appleMusicUrl?: string;
+    }> = [];
+
+    // Primary: Deezer returns real full durations, official deezerId (for widget embed), and clean artwork/previews.
+    try {
+      const dzRes = await fetch(
+        `https://api.deezer.com/search?limit=12&q=${encodeURIComponent(rawTerm)}`
+      );
+      if (dzRes.ok) {
+        const dzData = (await dzRes.json()) as {
+          data?: Array<{
+            id?: number;
+            title?: string;
+            duration?: number;
+            preview?: string;
+            artist?: { name?: string };
+            album?: { title?: string; cover_xl?: string; cover_big?: string; cover_medium?: string };
+          }>;
+        };
+        for (const item of dzData.data ?? []) {
+          if (!item.title || !item.artist?.name) continue;
+          tracks.push({
+            id: `deezer-${item.id ?? Math.random().toString(36).slice(2)}`,
+            deezerId: item.id ? String(item.id) : undefined,
+            title: item.title,
+            artist: item.artist.name,
+            albumOrSource: item.album?.title || 'Official Release',
+            genre: 'Streaming',
+            artworkUrl:
+              item.album?.cover_big ||
+              item.album?.cover_xl ||
+              item.album?.cover_medium ||
+              '',
+            previewUrl: item.preview || '',
+            durationSec: item.duration && item.duration > 30 ? item.duration : 180,
+          });
+        }
+      }
+    } catch {
+      // Fall through to iTunes fallback
+    }
+
+    // Fallback: iTunes if Deezer returned nothing
+    if (tracks.length === 0) {
+      try {
+        const apiUrl = `https://itunes.apple.com/search?media=music&entity=song&limit=12&term=${encodeURIComponent(rawTerm)}`;
+        const upstream = await fetch(apiUrl);
+        if (upstream.ok) {
+          const data = (await upstream.json()) as {
+            results?: Array<{
+              trackId?: number;
+              trackName?: string;
+              artistName?: string;
+              collectionName?: string;
+              primaryGenreName?: string;
+              artworkUrl100?: string;
+              previewUrl?: string;
+              trackTimeMillis?: number;
+              trackViewUrl?: string;
+            }>;
+          };
+          for (const r of data.results ?? []) {
+            if (!r.trackName || !r.artistName) continue;
+            const fullSec =
+              r.trackTimeMillis && r.trackTimeMillis > 30000
+                ? Math.round(r.trackTimeMillis / 1000)
+                : 180;
+            tracks.push({
+              id: `itunes-${r.trackId ?? Math.random().toString(36).slice(2)}`,
+              title: r.trackName,
+              artist: r.artistName,
+              albumOrSource: r.collectionName || 'Apple Music',
+              genre: r.primaryGenreName || 'Pop',
+              artworkUrl: (r.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
+              previewUrl: r.previewUrl ?? '',
+              durationSec: fullSec,
+              appleMusicUrl: r.trackViewUrl,
+            });
+          }
+        }
+      } catch {
+        // Handled below
+      }
+    }
+
+    if (tracks.length === 0) {
+      res.status(502).json({ error: 'Unable to fetch music results right now.' });
+      return;
+    }
+
+    res.json({ tracks });
+  });
+
+  app.get('/api/music/youtube', async (req: Request, res: Response) => {
+    const rawQ = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
+    if (!rawQ) {
+      res.status(400).json({ error: 'Provide a song query.' });
+      return;
+    }
+    try {
+      const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${rawQ} official audio`)}`;
+      const upstream = await fetch(searchUrl, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        },
+      });
+      if (!upstream.ok) {
+        res.status(502).json({ error: 'YouTube search failed.' });
+        return;
+      }
+      const html = await upstream.text();
+      const ids = Array.from(
+        new Set(Array.from(html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)).map((m) => m[1]))
+      ).slice(0, 4);
+
+      for (const videoId of ids) {
+        const oe = await fetch(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`
+        );
+        if (oe.ok) {
+          const info = (await oe.json()) as {
+            title?: string;
+            author_name?: string;
+            thumbnail_url?: string;
+          };
+          res.json({
+            videoId,
+            title: info.title || rawQ,
+            author: info.author_name || 'YouTube',
+            thumbnailUrl: info.thumbnail_url || '',
+          });
+          return;
+        }
+      }
+
+      res.status(404).json({ error: 'No embeddable official song found.' });
+    } catch {
+      res.status(502).json({ error: 'Unable to look up full song stream.' });
+    }
+  });
+
   app.post('/api/nexa-ai', async (req: Request, res: Response) => {
     const client = getGeminiClient();
     if (!client) {
@@ -148,11 +307,39 @@ async function startServer() {
   });
 
   if (!IS_PROD) {
+    process.env.DISABLE_HMR = 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: null,
+      },
       appType: 'spa',
     });
+
+    // Vite 8 still injects `/@vite/client` with a WebSocket connection targeting port 24678
+    // in middlewareMode even when hmr/ws are false. Replace only the WebSocket transport
+    // with a no-op so style injection helpers remain intact with zero WebSocket errors.
+    app.get('/@vite/client', async (_req: Request, res: Response, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) {
+          next();
+          return;
+        }
+        const patched = result.code.replace(
+          /let wsTransport = createWebSocketModuleRunnerTransport\(\{[\s\S]*?\}\);/,
+          'let wsTransport = { async connect() {}, async disconnect() {}, send() {} };'
+        );
+        res.setHeader('Cache-Control', 'no-cache');
+        res.type('application/javascript').send(patched);
+      } catch {
+        next();
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');

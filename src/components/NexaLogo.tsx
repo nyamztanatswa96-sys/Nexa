@@ -1,4 +1,4 @@
-const NEXA_LOGO_SRC = '/src/assets/images/nexa_app_logo_1798048008093.jpg';
+const NEXA_LOGO_SRC = '/nexa-logo.png';
 
 interface NexaLogoProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -8,11 +8,11 @@ interface NexaLogoProps {
 }
 
 const SIZE_MAP = {
-  xs: 'w-7 h-7 rounded-lg',
-  sm: 'w-9 h-9 rounded-xl',
-  md: 'w-11 h-11 rounded-2xl',
-  lg: 'w-16 h-16 rounded-[18px]',
-  xl: 'w-20 h-20 rounded-3xl',
+  xs: 'w-7 h-7 rounded-[9px]',
+  sm: 'w-9 h-9 rounded-[11px]',
+  md: 'w-11 h-11 rounded-[14px]',
+  lg: 'w-16 h-16 rounded-[20px]',
+  xl: 'w-20 h-20 rounded-[24px]',
 } as const;
 
 export function NexaLogo({
@@ -22,19 +22,19 @@ export function NexaLogo({
   wordmarkClassName = 'text-slate-900 dark:text-white',
 }: NexaLogoProps) {
   return (
-    <span className="inline-flex items-center gap-3 select-none">
+    <span className="inline-flex items-center gap-2.5 select-none">
       <span
-        className={`${SIZE_MAP[size]} overflow-hidden shrink-0 inline-flex items-center justify-center bg-[#07060d] ring-1 ring-violet-400/35 shadow-lg shadow-violet-950/40`}
+        className={`${SIZE_MAP[size]} overflow-hidden shrink-0 inline-flex items-center justify-center bg-[#0d0724] ring-1 ring-violet-300/35 shadow-[0_6px_18px_-6px_rgba(124,58,237,0.65)]`}
       >
         <img
           src={NEXA_LOGO_SRC}
           alt="Nexa logo"
-          className="w-full h-full object-cover scale-110"
+          className="w-full h-full object-cover"
         />
       </span>
       {showWordmark && (
         <span className="flex flex-col leading-none text-left">
-          <span className={`font-display text-2xl font-bold tracking-tight ${wordmarkClassName}`}>
+          <span className={`font-display text-[22px] font-extrabold tracking-tight ${wordmarkClassName}`}>
             Nexa
           </span>
           {showTagline && (

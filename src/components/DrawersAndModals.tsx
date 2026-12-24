@@ -11,11 +11,13 @@ import {
   Minus,
   Plus,
   Send,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Star,
   Tag,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
 import type {
@@ -350,6 +352,7 @@ export function ProductDetailModal({
             src={product.imageUrl}
             alt={product.title}
             objectPosition={product.objectPosition}
+            showHdBadge
             className="w-full h-full object-cover"
           />
           {onToggleWishlist && (
@@ -407,6 +410,46 @@ export function ProductDetailModal({
             <p className="text-sm text-slate-600 dark:text-neutral-300 leading-relaxed">
               {product.description}
             </p>
+
+            {(product.authenticityVerified || product.warranty || product.deliveryEta || product.sku) && (
+              <div className="rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-black/[0.07] dark:border-white/[0.08] p-3 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {product.authenticityVerified && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Authentic Sealed
+                    </span>
+                  )}
+                  {product.deliveryEta && (
+                    <span className="inline-flex items-center gap-1 text-slate-600 dark:text-neutral-300">
+                      <Truck className="w-3.5 h-3.5 text-sky-500" />
+                      {product.deliveryEta}
+                    </span>
+                  )}
+                </div>
+                {(product.warranty || product.sku) && (
+                  <p className="text-[11px] text-slate-500 dark:text-neutral-400 font-mono-num">
+                    {product.warranty ? `${product.warranty}` : ''}
+                    {product.warranty && product.sku ? ' · ' : ''}
+                    {product.sku ? `SKU: ${product.sku}` : ''}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {product.specs && product.specs.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">Key Specifications</p>
+                <ul className="space-y-1 text-xs text-slate-700 dark:text-neutral-200">
+                  {product.specs.map((spec) => (
+                    <li key={spec} className="flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                      <span>{spec}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="space-y-2">
               <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">Size</p>
@@ -832,6 +875,12 @@ interface ShareSheetModalProps {
   onClose: () => void;
   onCopyLink: (reel: Reel) => void;
   onSendToFriend: (reel: Reel, conversationId: string) => void;
+  onRepost?: (reel: Reel) => void;
+  onNotInterested?: (reel: Reel) => void;
+  onReport?: (reel: Reel) => void;
+  onAddToStory?: (reel: Reel) => void;
+  onDownload?: (reel: Reel) => void;
+  onDuet?: (reel: Reel) => void;
 }
 
 export function ShareSheetModal({
@@ -840,61 +889,220 @@ export function ShareSheetModal({
   onClose,
   onCopyLink,
   onSendToFriend,
+  onRepost,
+  onNotInterested,
+  onReport,
+  onAddToStory,
+  onDownload,
+  onDuet,
 }: ShareSheetModalProps) {
   const [copied, setCopied] = useState(false);
+  const [friendSearch, setFriendSearch] = useState('');
   if (!reel) return null;
 
+  const filteredFriends = conversations.filter(
+    (c) =>
+      !friendSearch.trim() ||
+      c.creatorName.toLowerCase().includes(friendSearch.toLowerCase()) ||
+      c.creatorHandle.toLowerCase().includes(friendSearch.toLowerCase())
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Share reel">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Send to">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={onClose} />
       <div className="relative z-10 w-full max-w-md bg-white dark:bg-[#14171c] text-slate-900 dark:text-white rounded-t-3xl sm:rounded-3xl border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4 animate-slide-up">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-base font-bold">Share {reel.creatorHandle}'s Look</h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="relative flex-1">
+            <input
+              type="search"
+              value={friendSearch}
+              onChange={(e) => setFriendSearch(e.target.value)}
+              placeholder="Search friends..."
+              aria-label="Search friends to share"
+              className="w-full h-9 px-3.5 rounded-full bg-slate-100 dark:bg-white/[0.08] text-xs focus:outline-none"
+            />
+          </div>
+          <h2 className="font-display text-sm font-bold shrink-0 px-1">Send to</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close share sheet"
-            className="w-8 h-8 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.08] flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.08] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-slate-500 dark:text-neutral-400">Send to Direct Message</p>
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-            {conversations.map((conv) => (
-              <button
-                key={conv.id}
-                type="button"
-                onClick={() => {
-                  onSendToFriend(reel, conv.id);
-                  onClose();
-                }}
-                className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
-              >
-                <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-transparent group-hover:border-rose-500 transition-colors">
-                  <MediaImage src={conv.creatorAvatar} alt={conv.creatorName} className="w-full h-full object-cover object-top" />
-                </div>
-                <span className="text-[11px] font-medium truncate max-w-[64px]">{conv.creatorName}</span>
-              </button>
-            ))}
-          </div>
+        {/* Friend Avatar Row */}
+        <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+          {filteredFriends.map((conv) => (
+            <button
+              key={conv.id}
+              type="button"
+              onClick={() => {
+                onSendToFriend(reel, conv.id);
+                onClose();
+              }}
+              className="flex flex-col items-center gap-1.5 shrink-0 cursor-pointer group"
+            >
+              <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-transparent group-hover:border-rose-500 transition-colors">
+                <MediaImage src={conv.creatorAvatar} alt={conv.creatorName} className="w-full h-full object-cover object-top" />
+              </div>
+              <span className="text-[11px] font-medium truncate max-w-[64px]">{conv.creatorName}</span>
+            </button>
+          ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            onCopyLink(reel);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
-          }}
-          className="w-full h-11 rounded-full bg-slate-900 dark:bg-white text-white dark:text-[#0c0d10] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-        >
-          {copied ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
-          <span>{copied ? 'Link Copied!' : 'Copy Reel Link'}</span>
-          {!copied && <Copy className="w-3.5 h-3.5 opacity-60" />}
-        </button>
+        {/* Primary Share Channels Row */}
+        <div className="grid grid-cols-5 gap-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => {
+              onRepost?.(reel);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-bold shadow ${reel.repostedByMe ? 'bg-amber-600' : 'bg-amber-400'}`}>
+              ⇄
+            </span>
+            <span className="text-[10.5px] font-medium">{reel.repostedByMe ? 'Reposted' : 'Repost'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onCopyLink(reel);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center text-sm font-bold shadow">
+              WA
+            </span>
+            <span className="text-[10.5px] font-medium">WhatsApp</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onCopyLink(reel);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1600);
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-12 h-12 rounded-full bg-sky-500 text-white flex items-center justify-center shadow">
+              {copied ? <Check className="w-5 h-5" /> : <Link2 className="w-5 h-5" />}
+            </span>
+            <span className="text-[10.5px] font-medium">{copied ? 'Copied' : 'Copy link'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onAddToStory?.(reel);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-12 h-12 rounded-full bg-green-500 text-white flex items-center justify-center text-sm font-bold shadow">
+              +S
+            </span>
+            <span className="text-[10.5px] font-medium">Status</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (filteredFriends[0]) onSendToFriend(reel, filteredFriends[0].id);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm font-bold shadow">
+              DM
+            </span>
+            <span className="text-[10.5px] font-medium">Message</span>
+          </button>
+        </div>
+
+        {/* Utility Actions Row */}
+        <div className="grid grid-cols-5 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onReport?.(reel);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-11 h-11 rounded-full bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-xs font-bold">
+              !
+            </span>
+            <span className="text-[10.5px] text-slate-600 dark:text-neutral-300">Report</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onNotInterested?.(reel);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-11 h-11 rounded-full bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-xs font-bold">
+              ✕
+            </span>
+            <span className="text-[10.5px] text-slate-600 dark:text-neutral-300 text-center leading-tight">
+              Not interested
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onDownload?.(reel);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-11 h-11 rounded-full bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-xs font-bold">
+              ↓
+            </span>
+            <span className="text-[10.5px] text-slate-600 dark:text-neutral-300">Download</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onAddToStory?.(reel);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-11 h-11 rounded-full bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-xs font-bold">
+              ⊕
+            </span>
+            <span className="text-[10.5px] text-slate-600 dark:text-neutral-300 text-center leading-tight">
+              Add to Story
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onDuet?.(reel);
+              onClose();
+            }}
+            className="flex flex-col items-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-11 h-11 rounded-full bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-xs font-bold">
+              ◐
+            </span>
+            <span className="text-[10.5px] text-slate-600 dark:text-neutral-300">Duet</span>
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -59,7 +59,9 @@ export async function testConnection(): Promise<'connected' | 'offline' | 'error
     return 'connected';
   } catch (error) {
     if (error instanceof Error && error.message.toLowerCase().includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        console.warn('Firestore backend unreachable right now; continuing in offline cache mode.');
+      }
       return 'offline';
     }
     return 'error';

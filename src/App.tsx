@@ -11,13 +11,18 @@ import type {
   NexaAppState,
   NexaSettings,
   OrderRecord,
+  PostingJob,
   Product,
   ProfileHighlight,
   Reel,
+  ReelDraft,
+  ServiceBooking,
+  StreamingPlatform,
   StyleCategory,
   SubscriptionTier,
   UserAccount,
   ViewTab,
+  ViralTrack,
 } from './types/nexa';
 import { SEED_MARKETING_CAMPAIGNS } from './data/contentHub';
 import {
@@ -56,6 +61,8 @@ import { SettingsView } from './components/SettingsView';
 import { WifiOff } from 'lucide-react';
 import { AdsProfileView } from './components/AdsProfileView';
 import { DiscoverHubView, type DiscoverSubTab } from './components/DiscoverHubView';
+import { MusicProfileModal } from './components/MusicProfileModal';
+import { MusicStreamingModal } from './components/MusicStreamingModal';
 import { NexaAiView } from './components/NexaAiView';
 import { MonetizationProView } from './components/MonetizationProView';
 import {
@@ -190,8 +197,35 @@ export default function App() {
 
   // Discover Hub & Create presets
   const [discoverSubTab, setDiscoverSubTab] = useState<DiscoverSubTab>('music');
+  const [marketInitialSection, setMarketInitialSection] = useState<'products' | 'services'>('products');
+  const [streamingTrack, setStreamingTrack] = useState<ViralTrack | null>(null);
+  const [profileTrack, setProfileTrack] = useState<ViralTrack | null>(null);
+  const [safeSearch, setSafeSearch] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const saved = window.localStorage.getItem('nexa_safe_search');
+    return saved === null ? true : saved === 'true';
+  });
+  const [preferredStreamPlatform, setPreferredStreamPlatform] = useState<StreamingPlatform>(() => {
+    if (typeof window === 'undefined') return 'youtube';
+    const saved = window.localStorage.getItem('nexa_preferred_stream') as StreamingPlatform | null;
+    return saved || 'youtube';
+  });
   const [createPresetSound, setCreatePresetSound] = useState<string | undefined>(undefined);
   const [createPresetImage, setCreatePresetImage] = useState<string | undefined>(undefined);
+  const [activeDraft, setActiveDraft] = useState<ReelDraft | null>(null);
+  const [postingJob, setPostingJob] = useState<PostingJob | null>(null);
+
+  const toggleSafeSearch = useCallback(() => {
+    setSafeSearch((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('nexa_safe_search', String(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
 
   const {
     firebaseUser,
@@ -860,29 +894,161 @@ export default function App() {
   const handlePublishReel = (reel: Reel) => {
     if (!requireAuth('publish reels')) return;
     const reward = Number((1.5 * earnMultiplier).toFixed(2));
-    setState((prev) => ({
-      ...prev,
-      reels: [{ ...reel, userCreated: true, soundTrack: reel.soundTrack || 'Original Audio' }, ...prev.reels],
-      leeBalance: Number((prev.leeBalance + reward).toFixed(2)),
-      transactions: [
-        {
-          id: `tx-${Date.now()}`,
-          label: 'Creator Post Bonus',
-          detail: `Published shoppable reel (${earnMultiplier}× rate)`,
-          amount: reward,
-          currency: 'LEE',
-          type: 'earn',
-          date: 'Just now',
-        },
-        ...prev.transactions,
-      ],
-    }));
-    if (firebaseUser && network.isOnline) {
-      publishReelToCloud(reel).catch(() => {});
-    }
+    const draftIdToRemove = activeDraft?.id;
+
+    // Start background posting progress pill on Watch
+    setPostingJob({
+      id: `job-${Date.now()}`,
+      title: reel.title || reel.caption.slice(0, 28) || 'New reel',
+      imageUrl: reel.imageUrl,
+      progress: 18,
+    });
     setActiveReelIndex(0);
     setActiveTab('watch');
-    notify(`Reel published · +${reward.toFixed(2)} LEE bonus`);
+
+    const step1 = window.setTimeout(() => {
+      setPostingJob((prev) => (prev ? { ...prev, progress: 52 } : null));
+    }, 380);
+    const step2 = window.setTimeout(() => {
+      setPostingJob((prev) => (prev ? { ...prev, progress: 84 } : null));
+    }, 820);
+    const finish = window.setTimeout(() => {
+      setState((prev) => ({
+        ...prev,
+        reels: [
+          { ...reel, userCreated: true, soundTrack: reel.soundTrack || 'Original Audio' },
+          ...prev.reels,
+        ],
+        drafts: draftIdToRemove
+          ? (prev.drafts ?? []).filter((d) => d.id !== draftIdToRemove)
+          : prev.drafts,
+        leeBalance: Number((prev.leeBalance + reward).toFixed(2)),
+        transactions: [
+          {
+            id: `tx-${Date.now()}`,
+            label: reel.isStory ? 'Story Published Bonus' : 'Creator Post Bonus',
+            detail: `Published ${reel.isStory ? 'story' : 'shoppable reel'} (${earnMultiplier}× rate)`,
+            amount: reward,
+            currency: 'LEE',
+            type: 'earn',
+            date: 'Just now',
+          },
+          ...prev.transactions,
+        ],
+      }));
+      if (firebaseUser && network.isOnline) {
+        publishReelToCloud(reel).catch(() => {});
+      }
+      setActiveDraft(null);
+      setCreatePresetImage(undefined);
+      setCreatePresetSound(undefined);
+      setPostingJob((prev) => (prev ? { ...prev, progress: 100 } : null));
+      notify(`${reel.isStory ? 'Story' : 'Reel'} published · +${reward.toFixed(2)} LEE bonus`);
+      window.setTimeout(() => setPostingJob(null), 500);
+    }, 1250);
+
+    // Avoid unused warning if lint inspects timer handles
+    void step1;
+    void step2;
+    void finish;
+  };
+
+  const handleSaveDraft = (draft: ReelDraft) => {
+    if (!requireAuth('save drafts')) return;
+    setState((prev) => {
+      const existing = prev.drafts ?? [];
+      const idx = existing.findIndex((d) => d.id === draft.id);
+      const nextDrafts =
+        idx >= 0
+          ? existing.map((d) => (d.id === draft.id ? draft : d))
+          : [draft, ...existing];
+      return { ...prev, drafts: nextDrafts };
+    });
+    setActiveDraft(null);
+    notify('Saved to Drafts on your profile');
+  };
+
+  const handleOpenDraft = (draft: ReelDraft) => {
+    setActiveDraft(draft);
+    setCreatePresetImage(undefined);
+    setCreatePresetSound(undefined);
+    setActiveTab('create');
+  };
+
+  const handleDeleteDraft = (draftId: string) => {
+    if (!requireAuth('delete drafts')) return;
+    setState((prev) => ({
+      ...prev,
+      drafts: (prev.drafts ?? []).filter((d) => d.id !== draftId),
+    }));
+    if (activeDraft?.id === draftId) setActiveDraft(null);
+    notify('Draft deleted');
+  };
+
+  const handleToggleRepost = (reelId: string) => {
+    if (!requireAuth('repost videos')) return;
+    let nowReposted = false;
+    setState((prev) => ({
+      ...prev,
+      reels: prev.reels.map((r) => {
+        if (r.id !== reelId) return r;
+        nowReposted = !r.repostedByMe;
+        const baseCount = r.repostCount ?? 0;
+        return {
+          ...r,
+          repostedByMe: nowReposted,
+          repostCount: Math.max(0, baseCount + (nowReposted ? 1 : -1)),
+        };
+      }),
+      repostedReelIds: toggleIdInList(prev.repostedReelIds ?? [], reelId),
+    }));
+    notify(nowReposted ? 'Reposted to your profile' : 'Repost removed');
+  };
+
+  const handleReactEmoji = (reelId: string, emoji: string) => {
+    if (!requireAuth('react to videos')) return;
+    setState((prev) => ({
+      ...prev,
+      reels: prev.reels.map((r) => (r.id === reelId ? { ...r, reactionEmoji: emoji } : r)),
+    }));
+    notify(`Reacted ${emoji}`);
+  };
+
+  const handleNotInterested = (reel: Reel) => {
+    setState((prev) => ({
+      ...prev,
+      hiddenReelIds: Array.from(new Set([...(prev.hiddenReelIds ?? []), reel.id])),
+    }));
+    setActiveReelIndex((prev) => Math.max(0, prev));
+    notify('We will show fewer videos like this');
+  };
+
+  const handleAddToStory = (reel: Reel) => {
+    if (!requireAuth('add to your Story')) return;
+    const storyReel: Reel = {
+      ...reel,
+      id: `story-${Date.now()}`,
+      creatorHandle: state.user.handle,
+      creatorName: state.user.name,
+      creatorAvatar: state.user.avatarUrl,
+      caption: `Shared to Story · ${reel.caption}`,
+      isStory: true,
+      isPrivate: true,
+      userCreated: true,
+    };
+    setState((prev) => ({
+      ...prev,
+      reels: [storyReel, ...prev.reels],
+    }));
+    notify('Added to your Story');
+  };
+
+  const handleDuetReel = (reel: Reel) => {
+    setActiveDraft(null);
+    setCreatePresetImage(reel.imageUrl);
+    setCreatePresetSound(reel.soundTrack || 'Original Audio');
+    setActiveTab('create');
+    notify(`Duet ready with ${reel.creatorHandle}`);
   };
 
   const handleUpdateSettings = (partial: Partial<NexaSettings>) => {
@@ -1008,8 +1174,8 @@ export default function App() {
 
       <main
         className={`flex-1 min-w-0 flex flex-col ${
-          activeTab === 'watch' || activeTab === 'ai' ? 'h-dvh overflow-hidden' : ''
-        } ${activeTab === 'watch' ? 'pb-[82px] lg:pb-0' : ''}`}
+          activeTab === 'watch' || activeTab === 'ai' ? 'h-dvh overflow-hidden' : 'min-h-dvh'
+        }`}
       >
         {isGuest && (
           <GuestPreviewBanner
@@ -1018,10 +1184,10 @@ export default function App() {
           />
         )}
 
-        <div className={`flex-1 min-w-0 flex flex-col ${activeTab === 'watch' || activeTab === 'ai' ? 'min-h-0 overflow-hidden' : ''}`}>
+        <div className={`flex-1 min-w-0 flex flex-col ${activeTab === 'watch' || activeTab === 'ai' ? 'min-h-0 h-full overflow-hidden' : 'min-h-0'}`}>
         {activeTab === 'watch' && (
           <WatchFeed
-            reels={state.reels}
+            reels={state.reels.filter((r) => !(state.hiddenReelIds ?? []).includes(r.id))}
             products={state.products}
             activeIndex={activeReelIndex}
             cartCount={cartSummary.itemCount}
@@ -1036,6 +1202,10 @@ export default function App() {
             onToggleLike={handleToggleLike}
             onToggleSave={handleToggleSave}
             onToggleFollow={handleToggleFollow}
+            onToggleRepost={handleToggleRepost}
+            onReactEmoji={handleReactEmoji}
+            onOpenGlobalSearch={() => setSearchOpen(true)}
+            postingJob={postingJob}
             onToggleSound={() =>
               handleUpdateSettings({ soundsEnabled: !state.settings.soundsEnabled })
             }
@@ -1072,6 +1242,8 @@ export default function App() {
               setDiscoverSubTab(subTab);
               setActiveTab('discover');
             }}
+            onStreamTrack={(track) => setStreamingTrack(track)}
+            onOpenMusicProfile={(track) => setProfileTrack(track)}
           />
         )}
 
@@ -1086,6 +1258,22 @@ export default function App() {
             campaigns={state.marketingCampaigns ?? SEED_MARKETING_CAMPAIGNS}
             guidelinesAcceptedAt={state.guidelinesAcceptedAt}
             contentReports={state.contentReports ?? []}
+            preferredPlatform={preferredStreamPlatform}
+            onChangePreferredPlatform={(p) => {
+              setPreferredStreamPlatform(p);
+              try {
+                window.localStorage.setItem('nexa_preferred_stream', p);
+              } catch {
+                // ignore storage quota errors
+              }
+            }}
+            onStreamTrack={(track) => setStreamingTrack(track)}
+            onOpenMusicProfile={(track) => setProfileTrack(track)}
+            safeContentEnabled={safeSearch}
+            onToggleSafeContent={() => {
+              toggleSafeSearch();
+              notify(!safeSearch ? 'Safe Content filter enabled' : 'Safe Content filter relaxed');
+            }}
             onBack={() => setActiveTab('watch')}
             onUseSound={(track) => {
               setCreatePresetSound(`${track.title} · ${track.artist.split(',')[0]} (${track.bpm} BPM)`);
@@ -1203,6 +1391,16 @@ export default function App() {
             products={state.products}
             wishlistIds={state.wishlistIds}
             cartCount={cartSummary.itemCount}
+            serviceBookings={state.serviceBookings ?? []}
+            initialSection={marketInitialSection}
+            onBookService={(booking: ServiceBooking) => {
+              if (!requireAuth('book a verified service')) return;
+              setState((prev) => ({
+                ...prev,
+                serviceBookings: [booking, ...(prev.serviceBookings ?? [])],
+              }));
+              notify(`Service booked: ${booking.serviceTitle}`);
+            }}
             onBack={() => setActiveTab('watch')}
             onOpenProduct={setSelectedProduct}
             onQuickBuy={handleQuickBuy}
@@ -1220,6 +1418,15 @@ export default function App() {
             orders={state.orders}
             reviews={state.shopReviews}
             followed={state.followedShop}
+            serviceBookings={state.serviceBookings ?? []}
+            onBookService={(booking: ServiceBooking) => {
+              if (!requireAuth('book a verified service')) return;
+              setState((prev) => ({
+                ...prev,
+                serviceBookings: [booking, ...(prev.serviceBookings ?? [])],
+              }));
+              notify(`Service booked: ${booking.serviceTitle}`);
+            }}
             onBack={() => setActiveTab('market')}
             onToggleFollow={() => {
               if (!requireAuth('follow Nexa Shop')) return;
@@ -1260,10 +1467,23 @@ export default function App() {
             creators={Object.values(CREATOR_DIRECTORY)}
             unreadAlerts={unreadAlerts}
             boostedReelIds={state.boostedReelIds}
+            drafts={state.drafts ?? []}
+            onOpenDraft={handleOpenDraft}
+            onDeleteDraft={handleDeleteDraft}
             onToggleCategory={handleToggleCategory}
             onUpdateProfile={(
               updates: Partial<
-                Pick<UserAccount, 'name' | 'handle' | 'bio' | 'avatarUrl' | 'profileComplete'>
+                Pick<
+                  UserAccount,
+                  | 'name'
+                  | 'handle'
+                  | 'bio'
+                  | 'avatarUrl'
+                  | 'bannerUrl'
+                  | 'websiteUrl'
+                  | 'statusNote'
+                  | 'profileComplete'
+                >
               >
             ) => {
               if (!requireAuth('edit your profile')) return;
@@ -1495,9 +1715,12 @@ export default function App() {
 
         {activeTab === 'create' && (
           <CreateView
+            key={activeDraft?.id ?? createPresetImage ?? createPresetSound ?? 'studio'}
             user={state.user}
             products={state.products}
             onPublishReel={handlePublishReel}
+            onSaveDraft={handleSaveDraft}
+            initialDraft={activeDraft}
             isGuest={isGuest}
             onRequireAuth={requireAuth}
             initialSoundTrack={createPresetSound}
@@ -1695,6 +1918,16 @@ export default function App() {
         onClose={() => setShareReelId(null)}
         onCopyLink={handleCopyReelLink}
         onSendToFriend={handleSendReelToFriend}
+        onRepost={(reel) => handleToggleRepost(reel.id)}
+        onNotInterested={handleNotInterested}
+        onReport={() => {
+          setDiscoverSubTab('guidelines');
+          setActiveTab('discover');
+          notify('Report submitted — review community guidelines');
+        }}
+        onAddToStory={handleAddToStory}
+        onDownload={(reel) => notify(`Saved "${reel.caption.slice(0, 22)}" to device`)}
+        onDuet={handleDuetReel}
       />
 
       <CreatorProfileModal
@@ -1730,6 +1963,11 @@ export default function App() {
         reels={state.reels}
         products={state.products}
         creators={Object.values(CREATOR_DIRECTORY)}
+        safeSearch={safeSearch}
+        onToggleSafeSearch={() => {
+          toggleSafeSearch();
+          notify(!safeSearch ? 'Safe Search enabled' : 'Safe Search relaxed');
+        }}
         onOpenCreator={(handle) => setCreatorHandleOpen(handle)}
         onOpenReel={(reelId) => {
           const idx = state.reels.findIndex((r) => r.id === reelId);
@@ -1741,6 +1979,76 @@ export default function App() {
           setDiscoverSubTab('music');
           setActiveTab('discover');
         }}
+        onOpenMusicProfile={(track) => setProfileTrack(track)}
+        onStreamTrack={(track) => setStreamingTrack(track)}
+        onOpenServices={() => {
+          setMarketInitialSection('services');
+          setActiveTab('market');
+        }}
+      />
+
+      <MusicProfileModal
+        track={profileTrack}
+        reels={state.reels}
+        savedTrackIds={state.savedTrackIds ?? []}
+        preferredPlatform={preferredStreamPlatform}
+        safeSearch={safeSearch}
+        onClose={() => setProfileTrack(null)}
+        onStreamFull={(track) => {
+          setProfileTrack(null);
+          setStreamingTrack(track);
+        }}
+        onSelectTrack={(track) => setProfileTrack(track)}
+        onUseSound={(track) => {
+          setProfileTrack(null);
+          setCreatePresetSound(`${track.title} · ${track.artist.split(',')[0]} (${track.bpm} BPM)`);
+          setCreatePresetImage(undefined);
+          setActiveTab('create');
+          notify(`Sound selected: ${track.title}`);
+        }}
+        onToggleSaveTrack={(trackId) => {
+          if (!requireAuth('save viral sounds')) return;
+          setState((prev) => {
+            const list = prev.savedTrackIds ?? [];
+            const exists = list.includes(trackId);
+            notify(exists ? 'Removed from saved sounds' : 'Sound saved to library');
+            return { ...prev, savedTrackIds: toggleIdInList(list, trackId) };
+          });
+        }}
+        onOpenReel={(reelId) => {
+          setProfileTrack(null);
+          const idx = state.reels.findIndex((r) => r.id === reelId);
+          if (idx >= 0) setActiveReelIndex(idx);
+          setActiveTab('watch');
+        }}
+        onReportTrack={(track) => {
+          setProfileTrack(null);
+          setDiscoverSubTab('guidelines');
+          setActiveTab('discover');
+          notify(`Rights review opened for "${track.title}"`);
+        }}
+        onNotify={notify}
+      />
+
+      <MusicStreamingModal
+        track={streamingTrack}
+        preferredPlatform={preferredStreamPlatform}
+        onChangePreferredPlatform={(p) => {
+          setPreferredStreamPlatform(p);
+          try {
+            window.localStorage.setItem('nexa_preferred_stream', p);
+          } catch {
+            // ignore storage quota errors
+          }
+          notify(`Default streaming service updated`);
+        }}
+        onUseSound={(track) => {
+          setCreatePresetSound(`${track.title} · ${track.artist.split(',')[0]} (${track.bpm} BPM)`);
+          setCreatePresetImage(undefined);
+          setActiveTab('create');
+          notify(`Sound selected: ${track.title}`);
+        }}
+        onClose={() => setStreamingTrack(null)}
       />
 
       {!network.isOnline && (

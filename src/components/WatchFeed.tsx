@@ -10,14 +10,19 @@ import {
   Flame,
   Gift,
   Heart,
+  Info,
   MessageCircleMore,
   Music,
   Pause,
   Play,
   Plus,
+  Radio,
+  Repeat2,
+  ScanSearch,
   Search,
   Share2,
   ShoppingBag,
+  SmilePlus,
   Sparkles,
   ThumbsUp,
   Tv,
@@ -25,8 +30,11 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { Product, Reel } from '../types/nexa';
+import type { PostingJob, Product, Reel, ViralTrack } from '../types/nexa';
+import { VIRAL_TRACKS } from '../data/contentHub';
+import { audioPreview } from '../utils/audioPreview';
 import { formatCompactCount, formatCurrency, formatLee } from '../utils/nexaLogic';
+import { formatRepostLabel, QUICK_REACT_EMOJIS } from '../utils/studioLogic';
 import { MediaImage } from './MediaImage';
 
 interface WatchFeedProps {
@@ -60,6 +68,12 @@ interface WatchFeedProps {
   onOpenMarket: () => void;
   onOpenAi?: () => void;
   onOpenDiscover?: (subTab?: 'music' | 'ads' | 'gallery' | 'updates' | 'guidelines') => void;
+  onToggleRepost?: (reelId: string) => void;
+  onReactEmoji?: (reelId: string, emoji: string) => void;
+  onOpenGlobalSearch?: () => void;
+  postingJob?: PostingJob | null;
+  onStreamTrack?: (track: ViralTrack) => void;
+  onOpenMusicProfile?: (track: ViralTrack) => void;
 }
 
 export function WatchFeed({
@@ -93,6 +107,12 @@ export function WatchFeed({
   onOpenMarket,
   onOpenAi,
   onOpenDiscover,
+  onToggleRepost,
+  onReactEmoji,
+  onOpenGlobalSearch,
+  postingJob,
+  onStreamTrack,
+  onOpenMusicProfile,
 }: WatchFeedProps) {
   const [feedMode, setFeedMode] = useState<'for-you' | 'following' | 'music' | 'sports' | 'liked'>('for-you');
   const [liveModalOpen, setLiveModalOpen] = useState(false);
@@ -100,13 +120,44 @@ export function WatchFeed({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [burstHeartId, setBurstHeartId] = useState<string | null>(null);
+  const [burstEmoji, setBurstEmoji] = useState<{ reelId: string; emoji: string } | null>(null);
+  const [reactTrayReelId, setReactTrayReelId] = useState<string | null>(null);
+  const [expandedCaptionIds, setExpandedCaptionIds] = useState<Record<string, boolean>>({});
+  const [showVisualPins, setShowVisualPins] = useState(false);
   const [burstTip, setBurstTip] = useState<{ reelId: string; text: string } | null>(null);
   const [watchProgress, setWatchProgress] = useState(0);
+  const [playingReelTrackId, setPlayingReelTrackId] = useState<string | null>(null);
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Array<HTMLElement | null>>([]);
   const lastTapRef = useRef<{ time: number; reelId: string }>({ time: 0, reelId: '' });
   const viewedSetRef = useRef<Set<string>>(new Set());
+
+  const resolveReelTrack = (reel?: Reel): ViralTrack | undefined => {
+    if (!reel) return undefined;
+    if (reel.musicTrackId) {
+      const exact = VIRAL_TRACKS.find((t) => t.id === reel.musicTrackId);
+      if (exact) return exact;
+    }
+    if (reel.soundTrack) {
+      const q = reel.soundTrack.toLowerCase();
+      return VIRAL_TRACKS.find((t) => q.includes(t.title.toLowerCase().split(' (')[0]));
+    }
+    return undefined;
+  };
+
+  useEffect(() => {
+    return () => {
+      audioPreview.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!soundsEnabled && playingReelTrackId) {
+      audioPreview.stop();
+      setPlayingReelTrackId(null);
+    }
+  }, [soundsEnabled, playingReelTrackId]);
 
   const visibleReels = useMemo(() => {
     let list = reels;
@@ -171,9 +222,16 @@ export function WatchFeed({
     return () => observer.disconnect();
   }, [visibleReels, onChangeIndex, onReelViewed]);
 
-  // Smoothly reset watch timer bar on reel change
+  // Smoothly reset watch timer bar and stop prior track preview on reel change
   useEffect(() => {
     setWatchProgress(0);
+    if (playingReelTrackId) {
+      const nextTrack = resolveReelTrack(currentReel);
+      if (!nextTrack || nextTrack.id !== playingReelTrackId) {
+        audioPreview.stop();
+        setPlayingReelTrackId(null);
+      }
+    }
   }, [currentReel?.id]);
 
   useEffect(() => {
@@ -255,11 +313,11 @@ export function WatchFeed({
         background: `radial-gradient(circle at 38% 35%, ${currentReel?.backdropTint ?? '#1e1916'} 0%, #090a0d 72%)`,
       }}
     >
-      <div className="w-full h-full flex items-center justify-center lg:gap-8 xl:gap-12 lg:px-8 lg:py-4">
-        {/* Scrollable Vertical For You Reel Viewport (EXACT match to center phone in user's image!) */}
-        <div className="relative w-full h-full lg:w-[408px] xl:w-[432px] lg:h-full lg:max-h-[820px] lg:rounded-[30px] overflow-hidden bg-black shadow-2xl shadow-black/65 shrink-0">
-          {/* Fixed Top Overlay inside phone frame — EXACTLY matches center reference image! */}
-          <div className="absolute top-4 left-3.5 right-3.5 z-30 flex items-start justify-between gap-2 pointer-events-none">
+      <div className="w-full h-full flex items-center justify-center lg:gap-8 xl:gap-12 lg:px-6 lg:py-0">
+        {/* Scrollable Vertical For You Reel Viewport (Full height top-to-bottom!) */}
+        <div className="relative w-full h-full lg:w-[440px] xl:w-[488px] lg:h-full lg:rounded-none lg:border-x lg:border-white/[0.08] overflow-hidden bg-black shadow-2xl shadow-black/65 shrink-0">
+          {/* Fixed Top Overlay inside viewport */}
+          <div className="absolute top-[max(14px,env(safe-area-inset-top))] left-3.5 right-3.5 z-30 flex items-start justify-between gap-2 pointer-events-none">
             {searchOpen ? (
               <div className="pointer-events-auto flex-1 flex items-center gap-2 h-10 px-3.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20">
                 <Search className="w-4 h-4 text-white/80 shrink-0" />
@@ -295,7 +353,7 @@ export function WatchFeed({
                   type="button"
                   onClick={onOpenEarn}
                   aria-label="Start earning now"
-                  className="pointer-events-auto inline-flex items-center gap-1.5 h-8.5 pl-1 pr-3 rounded-full bg-black/35 hover:bg-black/50 backdrop-blur-md border border-white/20 text-white text-[11.5px] font-medium transition-colors cursor-pointer shadow-lg shrink-0"
+                  className="pointer-events-auto inline-flex items-center gap-1.5 h-9 pl-1.5 pr-3 rounded-full bg-black/40 hover:bg-black/55 backdrop-blur-md border border-white/20 text-white text-[11.5px] font-semibold transition-colors cursor-pointer shadow-lg shrink-0"
                 >
                   <span className="w-6 h-6 rounded-full bg-white text-[#141518] flex items-center justify-center shrink-0">
                     <DollarSign className="w-3.5 h-3.5" strokeWidth={2.6} />
@@ -315,10 +373,10 @@ export function WatchFeed({
                     }}
                     aria-label={feedMode === 'liked' ? 'Show all For You reels' : 'Show liked and saved reels'}
                     title={feedMode === 'liked' ? 'Showing Liked & Saved' : 'Liked & Saved'}
-                    className={`w-8.5 h-8.5 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`w-9 h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer ${
                       feedMode === 'liked'
                         ? 'bg-rose-600/90 border-rose-400/50 text-white'
-                        : 'bg-black/30 hover:bg-black/50 border-white/25 text-white'
+                        : 'bg-black/35 hover:bg-black/55 border-white/25 text-white'
                     }`}
                   >
                     <Heart className="w-4 h-4 fill-white" />
@@ -326,9 +384,9 @@ export function WatchFeed({
 
                   <button
                     type="button"
-                    onClick={() => setSearchOpen(true)}
+                    onClick={() => (onOpenGlobalSearch ? onOpenGlobalSearch() : setSearchOpen(true))}
                     aria-label="Search reels"
-                    className="w-8.5 h-8.5 rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-md border border-white/25 flex items-center justify-center text-white transition-colors cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-md border border-white/25 flex items-center justify-center text-white transition-colors cursor-pointer"
                   >
                     <Search className="w-4 h-4" />
                   </button>
@@ -340,10 +398,10 @@ export function WatchFeed({
                       aria-label={autoScroll ? 'Disable auto-scroll' : 'Enable auto-scroll'}
                       aria-pressed={autoScroll}
                       title={autoScroll ? 'Auto-Scroll ON' : 'Auto-Scroll OFF'}
-                      className={`w-8.5 h-8.5 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer ${
+                      className={`w-9 h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer ${
                         autoScroll
                           ? 'bg-violet-600/95 border-violet-300/70 text-white shadow-[0_0_16px_rgba(124,58,237,0.65)]'
-                          : 'bg-black/30 hover:bg-black/50 border-white/25 text-white'
+                          : 'bg-black/35 hover:bg-black/55 border-white/25 text-white'
                       }`}
                     >
                       <ChevronsDown className={`w-4 h-4 ${autoScroll ? 'animate-bounce' : ''}`} />
@@ -356,7 +414,7 @@ export function WatchFeed({
                       onClick={() => onOpenDiscover('music')}
                       aria-label="Open Viral Music and Discover Hub"
                       title="Viral Music & Discover"
-                      className="lg:hidden w-8.5 h-8.5 rounded-full bg-black/35 hover:bg-violet-600/90 backdrop-blur-md border border-white/25 flex items-center justify-center text-white transition-colors cursor-pointer"
+                      className="lg:hidden w-9 h-9 rounded-full bg-black/35 hover:bg-violet-600/90 backdrop-blur-md border border-white/25 flex items-center justify-center text-white transition-colors cursor-pointer"
                     >
                       <Music className="w-4 h-4" />
                     </button>
@@ -368,7 +426,7 @@ export function WatchFeed({
                       onClick={onOpenAi}
                       aria-label="Open Nexa AI assistant"
                       title="Ask Nexa AI"
-                      className="lg:hidden w-8.5 h-8.5 rounded-full bg-gradient-to-br from-indigo-600/90 to-violet-600/90 hover:from-indigo-500 hover:to-violet-500 backdrop-blur-md border border-violet-300/45 flex items-center justify-center text-white shadow-[0_4px_14px_rgba(99,102,241,0.5)] transition-transform active:scale-95 cursor-pointer"
+                      className="lg:hidden w-9 h-9 rounded-full bg-gradient-to-br from-indigo-600/90 to-violet-600/90 hover:from-indigo-500 hover:to-violet-500 backdrop-blur-md border border-violet-300/45 flex items-center justify-center text-white shadow-[0_4px_14px_rgba(99,102,241,0.5)] transition-transform active:scale-95 cursor-pointer"
                     >
                       <Sparkles className="w-4 h-4" />
                     </button>
@@ -377,6 +435,22 @@ export function WatchFeed({
               </>
             )}
           </div>
+
+          {/* Background Posting Progress Ring (matches posting-while-watching!) */}
+          {postingJob && (
+            <div className="absolute top-15 left-3.5 z-30 flex items-center gap-2 pr-3 pl-1 py-1 rounded-2xl bg-black/65 backdrop-blur-md border border-white/15 text-white shadow-xl">
+              <div className="relative w-10 h-12 rounded-xl overflow-hidden bg-black shrink-0 flex items-center justify-center">
+                <img src={postingJob.imageUrl} alt={postingJob.title} className="w-full h-full object-cover opacity-55" />
+                <span className="absolute inset-0 flex items-center justify-center text-[10px] font-mono-num font-bold">
+                  {postingJob.progress}%
+                </span>
+              </div>
+              <div className="text-[11px] leading-tight">
+                <p className="font-semibold">Posting...</p>
+                <p className="text-white/65 truncate max-w-[110px]">{postingJob.title}</p>
+              </div>
+            </div>
+          )}
 
           {/* Subtle empty state when filtered mode has 0 reels */}
           {visibleReels.length === 0 ? (
@@ -423,15 +497,40 @@ export function WatchFeed({
                     aria-label={`For You reel ${idx + 1} by ${reel.creatorHandle}`}
                     className="relative w-full h-full snap-start snap-always shrink-0 overflow-hidden bg-black select-none"
                   >
-                    {/* Live animated full-bleed vertical editorial portrait */}
-                    <MediaImage
-                      src={reel.imageUrl}
-                      alt={`${reel.creatorName} — ${reel.caption}`}
-                      objectPosition={reel.objectPosition}
-                      className={`absolute inset-0 w-full h-full object-cover ${
-                        isActive && isPlaying ? 'animate-reel-live' : ''
-                      }`}
-                    />
+                    {/* Live animated full-bleed vertical editorial portrait (or ambient framed album cover) */}
+                    {reel.imageUrl.includes('mzstatic.com') ? (
+                      <>
+                        <MediaImage
+                          src={reel.imageUrl}
+                          alt=""
+                          className="absolute inset-0 w-full h-full object-cover scale-125 blur-2xl opacity-75"
+                        />
+                        <div className="absolute inset-0 bg-black/35 pointer-events-none" />
+                        <div className="absolute inset-x-0 top-[14%] flex justify-center px-6 pointer-events-none">
+                          <div
+                            className={`w-full max-w-[330px] aspect-square rounded-2xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.75)] ring-1 ring-white/20 ${
+                              isActive && isPlaying ? 'scale-[1.02] transition-transform duration-700' : ''
+                            }`}
+                          >
+                            <MediaImage
+                              src={reel.imageUrl}
+                              alt={`${reel.creatorName} — ${reel.caption}`}
+                              objectPosition="center"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <MediaImage
+                        src={reel.imageUrl}
+                        alt={`${reel.creatorName} — ${reel.caption}`}
+                        objectPosition={reel.objectPosition}
+                        className={`absolute inset-0 w-full h-full object-cover ${
+                          isActive && isPlaying ? 'animate-reel-live' : ''
+                        }`}
+                      />
+                    )}
 
                     {/* Subtle top & bottom readability scrims matching reference image */}
                     <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/75 pointer-events-none" />
@@ -453,6 +552,11 @@ export function WatchFeed({
                           <Heart className="w-24 h-24 text-rose-500 fill-rose-500 drop-shadow-2xl" />
                         </span>
                       )}
+                      {burstEmoji?.reelId === reel.id && (
+                        <span className="text-6xl drop-shadow-2xl animate-slide-up">
+                          {burstEmoji.emoji}
+                        </span>
+                      )}
                       {burstTip?.reelId === reel.id && (
                         <span className="absolute top-1/3 px-4 py-2 rounded-full bg-rose-600/95 text-white font-display font-bold text-sm shadow-xl animate-slide-up">
                           {burstTip.text} sent!
@@ -460,8 +564,37 @@ export function WatchFeed({
                       )}
                     </button>
 
+                    {/* Visual Search Product Hotspot Pins (shown when paused or toggled) */}
+                    {isActive &&
+                      reel.visualPins &&
+                      reel.visualPins.length > 0 &&
+                      (!isPlaying || showVisualPins) && (
+                        <div className="absolute inset-0 z-15 pointer-events-none">
+                          {reel.visualPins.map((pin) => {
+                            const pinProduct = products.find((p) => p.id === pin.productId);
+                            if (!pinProduct) return null;
+                            return (
+                              <button
+                                key={pin.id}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenProduct(pinProduct);
+                                }}
+                                style={{ left: `${pin.xPercent}%`, top: `${pin.yPercent}%` }}
+                                className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 hover:bg-black/85 backdrop-blur-md border border-white/25 text-white text-[11px] font-semibold shadow-lg transition-transform hover:scale-105 cursor-pointer whitespace-nowrap"
+                              >
+                                <ScanSearch className="w-3.5 h-3.5 text-white/90" />
+                                <span>{pin.label}</span>
+                                <ChevronRight className="w-3 h-3 opacity-75" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
                     {/* Right-side compact vertical action rail (Avatar + Like + Comment + Share + Gift) */}
-                    <div className="absolute right-3 bottom-5 z-20 flex flex-col items-center gap-2.5 text-white">
+                    <div className="absolute right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] lg:bottom-6 z-20 flex flex-col items-center gap-3 text-white">
                       {/* Creator Avatar with small + follow badge */}
                       <div className="relative mb-0.5">
                         <button
@@ -540,23 +673,136 @@ export function WatchFeed({
                           type="button"
                           onClick={() => handleTipClick(reel.id, 0.5)}
                           aria-label="Send 0.5 LEE gift"
-                          className="w-8.5 h-8.5 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-lg flex items-center justify-center cursor-pointer active:scale-110 transition-transform mt-0.5"
+                          className="w-9 h-9 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-lg flex items-center justify-center cursor-pointer active:scale-110 transition-transform mt-0.5"
                         >
                           <Gift className="w-4 h-4 text-white" />
                         </button>
                       )}
                     </div>
 
-                    {/* Bottom-left EXACT reference overlay: @infoUser71, 39.67k views, Donate 0.1 LEE & 0.5 LEE pills */}
-                    <div className="absolute left-3.5 right-16 bottom-5 z-20 space-y-2.5 text-white">
+                    {/* Bottom-left overlay: repost badge + quick react + handle + caption + sound */}
+                    <div className="absolute left-3.5 right-16 bottom-[calc(98px+env(safe-area-inset-bottom))] lg:bottom-6 z-20 space-y-2 text-white">
+                      {/* Quick Emoji Reaction Bar */}
+                      {reactTrayReelId === reel.id && (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-[#0c0d10] shadow-2xl animate-slide-up">
+                          {QUICK_REACT_EMOJIS.map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => {
+                                onReactEmoji?.(reel.id, emoji);
+                                setBurstEmoji({ reelId: reel.id, emoji });
+                                setReactTrayReelId(null);
+                                window.setTimeout(() => setBurstEmoji(null), 950);
+                              }}
+                              aria-label={`React with ${emoji}`}
+                              className="w-9 h-9 rounded-full hover:bg-slate-100 text-2xl flex items-center justify-center transition-transform active:scale-125 cursor-pointer"
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Repost attribution pill + quick repost & emoji trigger */}
+                      {(() => {
+                        const repostText = formatRepostLabel({
+                          repostedByMe: reel.repostedByMe,
+                          repostCount: reel.repostCount,
+                          repostedByLabel: reel.repostedByLabel,
+                        });
+                        return (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {repostText && (
+                              <div className="inline-flex items-center gap-1.5 pl-1 pr-2.5 h-7 rounded-full bg-white/92 text-[#0c0d10] text-[11px] font-bold shadow">
+                                {reel.repostedByAvatars && reel.repostedByAvatars.length > 0 && (
+                                  <span className="flex -space-x-1.5">
+                                    {reel.repostedByAvatars.slice(0, 2).map((src, i) => (
+                                      <img
+                                        key={`${reel.id}-rp-${i}`}
+                                        src={src}
+                                        alt=""
+                                        className="w-5 h-5 rounded-full object-cover border border-white"
+                                      />
+                                    ))}
+                                  </span>
+                                )}
+                                <span>{repostText}</span>
+                              </div>
+                            )}
+
+                            {onToggleRepost && (
+                              <button
+                                type="button"
+                                onClick={() => onToggleRepost(reel.id)}
+                                aria-label={reel.repostedByMe ? 'Remove repost' : 'Repost reel'}
+                                title={reel.repostedByMe ? 'Reposted' : 'Repost'}
+                                className={`w-7 h-7 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer ${
+                                  reel.repostedByMe
+                                    ? 'bg-amber-400 border-amber-300 text-[#0c0d10]'
+                                    : 'bg-black/35 border-white/25 text-white hover:bg-black/55'
+                                }`}
+                              >
+                                <Repeat2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReactTrayReelId((prev) => (prev === reel.id ? null : reel.id))
+                              }
+                              aria-label="Quick emoji reaction"
+                              title="Quick react"
+                              className="w-7 h-7 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-md border border-white/25 flex items-center justify-center text-white cursor-pointer"
+                            >
+                              {reel.reactionEmoji ? (
+                                <span className="text-xs leading-none">{reel.reactionEmoji}</span>
+                              ) : (
+                                <SmilePlus className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+
+                            {reel.visualPins && reel.visualPins.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setShowVisualPins((prev) => !prev)}
+                                aria-label="Toggle visual product search pins"
+                                title="Find items in this look"
+                                className={`h-7 px-2 rounded-full backdrop-blur-md border inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer ${
+                                  showVisualPins
+                                    ? 'bg-white text-[#0c0d10] border-white'
+                                    : 'bg-black/35 border-white/25 text-white hover:bg-black/55'
+                                }`}
+                              >
+                                <ScanSearch className="w-3 h-3" />
+                                <span>Find</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       <div className="space-y-1">
-                        <button
-                          type="button"
-                          onClick={() => onOpenCreator(reel.creatorHandle)}
-                          className="font-display text-[14px] font-bold tracking-tight hover:underline cursor-pointer drop-shadow block text-left"
-                        >
-                          {reel.creatorHandle}
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenCreator(reel.creatorHandle)}
+                            className="font-display text-[14px] font-bold tracking-tight hover:underline cursor-pointer drop-shadow text-left"
+                          >
+                            {reel.creatorHandle}
+                          </button>
+                          {reel.postSettings?.commercialContent && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/20 text-white/95">
+                              Sponsored
+                            </span>
+                          )}
+                          {reel.postSettings?.aiGenerated && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/40 text-white/95">
+                              AI Label
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-1.5 text-[12px] text-white/90 drop-shadow">
                           <CirclePlay className="w-3.5 h-3.5 opacity-85" />
                           <span className="tabular-nums font-medium">{formatCompactCount(reel.views)}</span>
@@ -568,20 +814,127 @@ export function WatchFeed({
                           )}
                         </div>
                         {captionsEnabled && reel.overlayVariant !== 'tips' && (
-                          <p className="text-[12.5px] leading-snug text-white/90 line-clamp-2 drop-shadow">
-                            {reel.caption}
-                          </p>
+                          <div className="text-[12.5px] leading-snug text-white/90 drop-shadow">
+                            <p className={expandedCaptionIds[reel.id] ? '' : 'line-clamp-2'}>
+                              {reel.caption}
+                            </p>
+                            {reel.caption.length > 72 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedCaptionIds((prev) => ({
+                                    ...prev,
+                                    [reel.id]: !prev[reel.id],
+                                  }))
+                                }
+                                className="text-[11px] font-semibold text-white/75 hover:text-white cursor-pointer mt-0.5"
+                              >
+                                {expandedCaptionIds[reel.id] ? 'less' : '...more'}
+                              </button>
+                            )}
+                          </div>
                         )}
-                        {reel.soundTrack && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenDiscover?.('music')}
-                            className="inline-flex items-center gap-1.5 text-[11.5px] text-white/85 hover:text-white max-w-full cursor-pointer drop-shadow"
-                          >
-                            <Music className="w-3.5 h-3.5 text-violet-300 shrink-0" />
-                            <span className="truncate">{reel.soundTrack}</span>
-                          </button>
-                        )}
+                        {reel.soundTrack && (() => {
+                          const matchedTrack = resolveReelTrack(reel);
+                          const isTrackPlaying = Boolean(matchedTrack && playingReelTrackId === matchedTrack.id);
+                          return (
+                            <div className="flex items-center gap-1.5 max-w-full">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (!matchedTrack) {
+                                    onOpenDiscover?.('music');
+                                    return;
+                                  }
+                                  if (playingReelTrackId === matchedTrack.id) {
+                                    audioPreview.stop();
+                                    setPlayingReelTrackId(null);
+                                  } else {
+                                    if (!soundsEnabled) onToggleSound();
+                                    audioPreview.play(matchedTrack, {
+                                      onEnded: () => setPlayingReelTrackId(null),
+                                      onError: () => {
+                                        setPlayingReelTrackId(null);
+                                        onStreamTrack?.(matchedTrack);
+                                      },
+                                    });
+                                    setPlayingReelTrackId(matchedTrack.id);
+                                  }
+                                }}
+                                aria-label={
+                                  matchedTrack
+                                    ? isTrackPlaying
+                                      ? `Pause ${matchedTrack.title}`
+                                      : `Play ${matchedTrack.title} snippet`
+                                    : 'Open Viral Music'
+                                }
+                                className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full backdrop-blur-md border text-[11px] font-medium max-w-full cursor-pointer transition-colors ${
+                                  isTrackPlaying
+                                    ? 'bg-violet-600/90 border-violet-300/60 text-white shadow-[0_0_12px_rgba(124,58,237,0.55)]'
+                                    : 'bg-black/35 hover:bg-black/55 border-white/20 text-white/90'
+                                }`}
+                              >
+                                {isTrackPlaying ? (
+                                  <Pause className="w-3 h-3 shrink-0 fill-white" />
+                                ) : matchedTrack ? (
+                                  <Play className="w-3 h-3 shrink-0 fill-white" />
+                                ) : (
+                                  <Music className="w-3 h-3 text-violet-300 shrink-0" />
+                                )}
+                                <span className="truncate">{reel.soundTrack}</span>
+                              </button>
+                              {onStreamTrack && matchedTrack && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    audioPreview.stop();
+                                    setPlayingReelTrackId(null);
+                                    onStreamTrack(matchedTrack);
+                                  }}
+                                  aria-label={`Stream full song ${matchedTrack.title}`}
+                                  title="Play full song & streaming options"
+                                  className="h-7 px-2 rounded-full bg-red-600/90 hover:bg-red-500 backdrop-blur-md border border-red-300/40 inline-flex items-center gap-1 text-[10.5px] font-bold text-white shrink-0 cursor-pointer"
+                                >
+                                  <Radio className="w-3 h-3" />
+                                  <span>Full</span>
+                                </button>
+                              )}
+                              {onOpenMusicProfile && matchedTrack && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    audioPreview.stop();
+                                    setPlayingReelTrackId(null);
+                                    onOpenMusicProfile(matchedTrack);
+                                  }}
+                                  aria-label={`Music profile for ${matchedTrack.title}`}
+                                  title="Open detailed Music Profile"
+                                  className="h-7 px-2 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 inline-flex items-center gap-1 text-[10.5px] font-semibold text-white shrink-0 cursor-pointer"
+                                >
+                                  <Info className="w-3 h-3 text-violet-300" />
+                                  <span>Info</span>
+                                </button>
+                              )}
+                              {onOpenDiscover && matchedTrack && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onOpenDiscover('music');
+                                  }}
+                                  aria-label="Open Viral Music library"
+                                  title="Open Viral Music library"
+                                  className="w-7 h-7 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-md border border-white/20 flex items-center justify-center text-white/85 shrink-0 cursor-pointer"
+                                >
+                                  <Music className="w-3 h-3 text-violet-300" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       {/* Exact Donate 0.1 LEE + 0.5 LEE glass pills (image 1 center phone!) */}
@@ -668,11 +1021,11 @@ export function WatchFeed({
         </div>
 
         {/* Desktop Companion Panel: Feed Mode + Live LEE Rewards + Playback + Shop This Look + Scroll Queue */}
-        <aside className="hidden lg:flex flex-col w-[330px] xl:w-[370px] h-full max-h-[820px] justify-between py-2 text-white">
-          <div className="space-y-5 overflow-y-auto nexa-scroll pr-1">
-            {/* Feed Switcher + LIVE button matching new mockups */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-0.5 p-1 rounded-xl bg-white/[0.07] border border-white/[0.08] overflow-x-auto no-scrollbar">
+        <aside className="hidden lg:flex flex-col w-[350px] xl:w-[390px] h-full justify-between py-4 text-white">
+          <div className="space-y-4 overflow-y-auto nexa-scroll pr-1">
+            {/* Feed Switcher + LIVE button */}
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-white/[0.07] border border-white/[0.08] min-w-0">
                 {(
                   [
                     { id: 'for-you', label: 'For You' },
@@ -690,7 +1043,7 @@ export function WatchFeed({
                       onChangeIndex(0);
                       scrollerRef.current?.scrollTo({ top: 0 });
                     }}
-                    className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`h-8 px-1.5 xl:px-2 rounded-lg text-[10.5px] xl:text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       feedMode === tab.id
                         ? 'bg-violet-600 text-white'
                         : 'text-white/70 hover:text-white'
@@ -705,7 +1058,7 @@ export function WatchFeed({
                 type="button"
                 onClick={() => setLiveModalOpen(true)}
                 aria-label="Open Nexa LIVE"
-                className="h-9 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                className="h-9 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Tv className="w-3.5 h-3.5" />
                 <span>LIVE</span>

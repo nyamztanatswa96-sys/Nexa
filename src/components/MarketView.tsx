@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Briefcase,
   ChevronRight,
   Heart,
   Search,
@@ -10,14 +11,18 @@ import {
   Store,
   X,
 } from 'lucide-react';
-import type { MarketCategory, MarketSort, Product } from '../types/nexa';
+import type { MarketCategory, MarketSort, Product, ServiceBooking } from '../types/nexa';
 import { filterAndSortMarketProducts, formatCurrency } from '../utils/nexaLogic';
 import { MediaImage } from './MediaImage';
+import { ServicesSection } from './ServicesSection';
 
 interface MarketViewProps {
   products: Product[];
   wishlistIds: string[];
   cartCount: number;
+  serviceBookings?: ServiceBooking[];
+  initialSection?: 'products' | 'services';
+  onBookService?: (booking: ServiceBooking) => void;
   onBack: () => void;
   onOpenProduct: (product: Product) => void;
   onQuickBuy: (product: Product) => void;
@@ -32,6 +37,9 @@ export function MarketView({
   products,
   wishlistIds,
   cartCount,
+  serviceBookings = [],
+  initialSection = 'products',
+  onBookService,
   onBack,
   onOpenProduct,
   onQuickBuy,
@@ -39,11 +47,16 @@ export function MarketView({
   onOpenBag,
   onOpenShop,
 }: MarketViewProps) {
+  const [section, setSection] = useState<'products' | 'services'>(initialSection);
   const [selectedCategory, setSelectedCategory] = useState<MarketCategory>('All');
   const [sortBy, setSortBy] = useState<MarketSort>('featured');
   const [wishlistOnly, setWishlistOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [guaranteeOpen, setGuaranteeOpen] = useState(false);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
 
   const baseProducts = filterAndSortMarketProducts(products, selectedCategory, query, sortBy);
   const visibleProducts = wishlistOnly
@@ -127,6 +140,49 @@ export function MarketView({
           />
         </div>
 
+        {/* Top Section Switcher: Products / Services */}
+        <div
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-white/[0.06]"
+          role="tablist"
+          aria-label="Market sections"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === 'products'}
+            onClick={() => setSection('products')}
+            className={`h-9 px-4 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              section === 'products'
+                ? 'bg-white dark:bg-[#1b1e27] text-slate-950 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>Products ({products.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === 'services'}
+            onClick={() => setSection('services')}
+            className={`h-9 px-4 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              section === 'services'
+                ? 'bg-white dark:bg-[#1b1e27] text-slate-950 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Briefcase className="w-4 h-4" />
+            <span>Services (6)</span>
+          </button>
+        </div>
+
+        {section === 'services' ? (
+          <ServicesSection
+            bookings={serviceBookings}
+            onBookService={(booking) => onBookService?.(booking)}
+          />
+        ) : (
+        <>
         {/* Category Filter Tabs + Sort Dropdown */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Market categories">
@@ -259,6 +315,7 @@ export function MarketView({
                         src={product.imageUrl}
                         alt={product.title}
                         objectPosition={product.objectPosition}
+                        showHdBadge
                         className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                       />
                     </button>
@@ -304,6 +361,16 @@ export function MarketView({
                           {formatCurrency(product.earnUpTo)}
                         </span>
                       </p>
+                      {(product.authenticityVerified || product.deliveryEta) && (
+                        <p className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 truncate">
+                          <ShieldCheck className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            {product.authenticityVerified ? 'Authentic Sealed' : ''}
+                            {product.authenticityVerified && product.deliveryEta ? ' · ' : ''}
+                            {product.deliveryEta ?? ''}
+                          </span>
+                        </p>
+                      )}
                     </div>
 
                     <button
@@ -318,6 +385,8 @@ export function MarketView({
               );
             })}
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

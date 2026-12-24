@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Archive,
   Camera,
   Check,
+  ChevronRight,
   FlipHorizontal,
   Gauge,
+  Hash,
+  Lightbulb,
+  Link2,
+  Lock,
+  Megaphone,
+  MoreHorizontal,
   Music,
   Pause,
   Play,
@@ -19,21 +27,37 @@ import {
   Zap,
   ZapOff,
 } from 'lucide-react';
-import type { Product, Reel, ReelOverlayVariant, StyleCategory, UserAccount } from '../types/nexa';
+import type {
+  Product,
+  Reel,
+  ReelDraft,
+  ReelOverlayVariant,
+  ReelPostSettings,
+  StyleCategory,
+  UserAccount,
+} from '../types/nexa';
 import { VIRAL_TRACKS } from '../data/contentHub';
 import { ALL_STYLE_CATEGORIES, ASSETS } from '../data/seed';
 import { audioPreview } from '../utils/audioPreview';
 import { formatCurrency } from '../utils/nexaLogic';
+import { DEFAULT_POST_SETTINGS, formatVisibilityLabel } from '../utils/studioLogic';
 import { MediaImage } from './MediaImage';
+import {
+  DisclosureAdsModal,
+  MorePostOptionsSheet,
+  VisibilityPickerSheet,
+} from './PostSettingsSheets';
 
 interface CreateViewProps {
   user: UserAccount;
   products: Product[];
   onPublishReel: (reel: Reel) => void;
+  onSaveDraft?: (draft: ReelDraft) => void;
   isGuest?: boolean;
   onRequireAuth?: (actionLabel: string) => void;
   initialSoundTrack?: string;
   initialImageUrl?: string;
+  initialDraft?: ReelDraft | null;
   onOpenGuidelines?: () => void;
 }
 
@@ -82,14 +106,19 @@ export function CreateView({
   user,
   products,
   onPublishReel,
+  onSaveDraft,
   isGuest = false,
   onRequireAuth,
   initialSoundTrack,
   initialImageUrl,
+  initialDraft,
   onOpenGuidelines,
 }: CreateViewProps) {
-  const [studioTab, setStudioTab] = useState<'camera' | 'compose'>(initialImageUrl ? 'compose' : 'camera');
+  const [studioTab, setStudioTab] = useState<'camera' | 'compose'>(
+    initialImageUrl || initialDraft ? 'compose' : 'camera'
+  );
   const [captureMode, setCaptureMode] = useState<'Photo' | 'Video' | 'Live'>('Video');
+  const [durationChip, setDurationChip] = useState<'10m' | '60s' | '15s' | 'PHOTO'>('15s');
   const [flashOn, setFlashOn] = useState(false);
   const [flashBurst, setFlashBurst] = useState(false);
   const [beautyOn, setBeautyOn] = useState(true);
@@ -102,7 +131,9 @@ export function CreateView({
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [soundOpen, setSoundOpen] = useState(false);
-  const [selectedSound, setSelectedSound] = useState(initialSoundTrack || SOUND_TRACKS[0]);
+  const [selectedSound, setSelectedSound] = useState(
+    initialDraft?.soundTrack || initialSoundTrack || SOUND_TRACKS[0]
+  );
   const [previewTrackId, setPreviewTrackId] = useState<string | null>(null);
 
   const [cameraStreamActive, setCameraStreamActive] = useState(false);
@@ -111,7 +142,9 @@ export function CreateView({
   const [cameraNotice, setCameraNotice] = useState<string | null>(null);
 
   // Captured media (photo snapshot dataURL or recorded video object URL or uploaded file)
-  const [capturedImageUrl, setCapturedImageUrl] = useState<string | null>(initialImageUrl || null);
+  const [capturedImageUrl, setCapturedImageUrl] = useState<string | null>(
+    initialDraft?.imageUrl || initialImageUrl || null
+  );
   const [capturedVideoUrl, setCapturedVideoUrl] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -122,11 +155,19 @@ export function CreateView({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Composer state
-  const [caption, setCaption] = useState('');
-  const [category, setCategory] = useState<StyleCategory>('Minimal');
+  const [postTitle, setPostTitle] = useState(initialDraft?.title || '');
+  const [caption, setCaption] = useState(initialDraft?.caption || '');
+  const [category, setCategory] = useState<StyleCategory>(initialDraft?.category || 'Minimal');
   const [selectedTemplate, setSelectedTemplate] = useState(TEMPLATE_VISUALS[0]);
-  const [productId, setProductId] = useState(products[0]?.id ?? '');
+  const [productId, setProductId] = useState(initialDraft?.productId || products[0]?.id || '');
   const [overlayVariant, setOverlayVariant] = useState<ReelOverlayVariant>('card');
+  const [postSettings, setPostSettings] = useState<ReelPostSettings>(
+    initialDraft?.postSettings || DEFAULT_POST_SETTINGS
+  );
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [disclosureOpen, setDisclosureOpen] = useState(false);
+  const [visibilityOpen, setVisibilityOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [error, setError] = useState('');
 
   const selectedProduct = products.find((p) => p.id === productId) ?? products[0];
@@ -444,42 +485,77 @@ export function CreateView({
     e.target.value = '';
   };
 
+  const buildReelObject = (asStory = false): Reel => ({
+    id: `reel-${Date.now()}`,
+    title: postTitle.trim() || undefined,
+    creatorName: user.name,
+    creatorHandle: user.handle,
+    creatorLocation: user.location,
+    creatorVerified: user.verified,
+    creatorAvatar: user.avatarUrl,
+    imageUrl: effectiveImageUrl,
+    backdropTint: selectedTemplate.tint,
+    caption: caption.trim() || postTitle.trim() || 'Shared from Nexa Studio',
+    soundTrack: selectedSound,
+    category,
+    durationSec: durationChip === '60s' ? 60 : durationChip === '10m' ? 600 : Math.max(12, recordSeconds || 15),
+    views: 1,
+    likes: 1,
+    shares: 0,
+    likedByMe: true,
+    savedByMe: false,
+    followingCreator: true,
+    featuredProductId: selectedProduct.id,
+    overlayVariant,
+    tipsReceived: 0,
+    userCreated: true,
+    isPrivate: postSettings.visibility === 'only-me' || postSettings.onlyShowAsAds,
+    isStory: asStory,
+    postSettings,
+    comments: [],
+  });
+
   const handlePublish = (e: React.FormEvent) => {
     e.preventDefault();
     if (isGuest && onRequireAuth) {
       onRequireAuth('publish posts to Watch');
       return;
     }
-    if (caption.trim().length < 5) {
-      setError('Add a short caption (at least 5 characters) before publishing.');
+    if (caption.trim().length < 5 && postTitle.trim().length < 3) {
+      setError('Add a title or short caption (at least 5 characters) before posting.');
       return;
     }
     setError('');
-    const newReel: Reel = {
-      id: `reel-${Date.now()}`,
-      creatorName: user.name,
-      creatorHandle: user.handle,
-      creatorLocation: user.location,
-      creatorVerified: user.verified,
-      creatorAvatar: user.avatarUrl,
-      imageUrl: effectiveImageUrl,
-      backdropTint: selectedTemplate.tint,
+    onPublishReel(buildReelObject(false));
+  };
+
+  const handlePostStory = () => {
+    if (isGuest && onRequireAuth) {
+      onRequireAuth('post to Your Story');
+      return;
+    }
+    onPublishReel(buildReelObject(true));
+  };
+
+  const handleSaveDraftClick = () => {
+    if (isGuest && onRequireAuth) {
+      onRequireAuth('save drafts');
+      return;
+    }
+    const draft: ReelDraft = {
+      id: initialDraft?.id || `draft-${Date.now()}`,
+      title: postTitle.trim() || 'Untitled draft',
       caption: caption.trim(),
-      soundTrack: selectedSound,
+      imageUrl: effectiveImageUrl,
       category,
-      durationSec: Math.max(12, recordSeconds || 16),
-      views: 1,
-      likes: 1,
-      shares: 0,
-      likedByMe: true,
-      savedByMe: false,
-      followingCreator: true,
-      featuredProductId: selectedProduct.id,
-      overlayVariant,
-      tipsReceived: 0,
-      comments: [],
+      soundTrack: selectedSound,
+      productId: selectedProduct.id,
+      sizeMb: Number((12 + Math.random() * 24).toFixed(1)),
+      updatedAt: 'Just now',
+      postSettings,
     };
-    onPublishReel(newReel);
+    onSaveDraft?.(draft);
+    showNotice('Saved to your Profile Drafts!');
   };
 
   return (
@@ -528,8 +604,8 @@ export function CreateView({
         />
 
         {studioTab === 'camera' ? (
-          <div className="flex flex-col items-center gap-3">
-            <div className="relative w-full max-w-[390px] h-[476px] sm:h-[620px] lg:h-[690px] rounded-[30px] overflow-hidden bg-black border border-violet-500/35 shadow-2xl shadow-violet-950/40 text-white select-none">
+          <div className="flex flex-col items-center gap-3 w-full">
+            <div className="relative w-full max-w-[500px] h-[calc(100dvh-128px)] min-h-[540px] sm:h-[calc(100dvh-108px)] rounded-2xl sm:rounded-[28px] overflow-hidden bg-black border border-violet-500/35 shadow-2xl shadow-violet-950/40 text-white select-none">
               {/* Always-mounted <video> fixes srcObject null-ref bug on first camera start */}
               <video
                 ref={videoRef}
@@ -800,7 +876,27 @@ export function CreateView({
               </div>
 
               {/* Bottom Controls */}
-              <div className="absolute bottom-3.5 left-4 right-4 z-20 space-y-2.5">
+              <div className="absolute bottom-3.5 left-4 right-4 z-20 space-y-2">
+                <div className="flex items-center justify-center gap-2 text-[11px] font-semibold">
+                  {(['10m', '60s', '15s', 'PHOTO'] as const).map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => {
+                        setDurationChip(chip);
+                        setCaptureMode(chip === 'PHOTO' ? 'Photo' : 'Video');
+                      }}
+                      className={`h-6 px-2.5 rounded-full transition-colors cursor-pointer ${
+                        durationChip === chip
+                          ? 'bg-white text-[#0c0d10]'
+                          : 'bg-black/35 text-white/80 hover:text-white'
+                      }`}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="flex items-center justify-center gap-6 text-xs font-semibold">
                   {(['Photo', 'Video', 'Live'] as const).map((m) => (
                     <button
@@ -809,14 +905,15 @@ export function CreateView({
                       onClick={() => {
                         if (isRecording) stopRecordingSession();
                         setCaptureMode(m);
+                        if (m === 'Photo') setDurationChip('PHOTO');
                       }}
-                      className={`pb-1 transition-all cursor-pointer ${
+                      className={`pb-0.5 transition-all cursor-pointer uppercase tracking-wide ${
                         captureMode === m
                           ? 'text-white border-b-2 border-violet-500'
                           : 'text-white/60 hover:text-white'
                       }`}
                     >
-                      {m}
+                      {m === 'Video' ? 'Camera' : m === 'Photo' ? 'Create' : 'Live'}
                     </button>
                   ))}
                 </div>
@@ -952,18 +1049,79 @@ export function CreateView({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="create-caption" className="block text-xs font-semibold text-slate-600 dark:text-neutral-300">
-                  Caption
-                </label>
-                <textarea
-                  id="create-caption"
-                  rows={3}
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  placeholder="Describe the fit, lighting, or styling tip..."
-                  className="w-full p-3.5 rounded-2xl bg-slate-100 dark:bg-[#0c0d10] border border-black/[0.08] dark:border-white/[0.1] text-sm focus:outline-none focus:border-violet-500 resize-none"
-                />
+              <div className="space-y-2.5">
+                <div className="flex items-start gap-3">
+                  <div className="relative w-18 h-22 rounded-xl overflow-hidden bg-black shrink-0 border border-black/[0.08] dark:border-white/[0.12]">
+                    <MediaImage src={effectiveImageUrl} alt="Post cover" className="w-full h-full object-cover" />
+                    <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/65 text-white text-[9px] font-bold">
+                      Cover
+                    </span>
+                  </div>
+                  <div className="flex-1 space-y-2 min-w-0">
+                    <input
+                      type="text"
+                      value={postTitle}
+                      onChange={(e) => setPostTitle(e.target.value)}
+                      placeholder="Add a catchy title"
+                      aria-label="Post title"
+                      className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#0c0d10] border border-black/[0.08] dark:border-white/[0.1] text-sm font-semibold focus:outline-none focus:border-violet-500"
+                    />
+                    <textarea
+                      id="create-caption"
+                      rows={2}
+                      value={caption}
+                      onChange={(e) => setCaption(e.target.value)}
+                      placeholder="Writing a description can help get 3x more views..."
+                      className="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-[#0c0d10] border border-black/[0.08] dark:border-white/[0.1] text-xs focus:outline-none focus:border-violet-500 resize-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Quick hashtag, mention, tip & AI enhance toolbar */}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCaption((c) => `${c}${c && !c.endsWith(' ') ? ' ' : ''}#TrendingOnNexa `)}
+                    aria-label="Add hashtag"
+                    className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.14] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Hash className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCaption((c) => `${c}${c && !c.endsWith(' ') ? ' ' : ''}@justin99 `)}
+                    aria-label="Mention creator"
+                    className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.14] text-xs font-bold cursor-pointer"
+                  >
+                    @
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCaption('POV: testing this viral sound & fit check before it sells out on Nexa #StyleCheck #Amapiano')
+                    }
+                    aria-label="Insert caption idea"
+                    className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.14] inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+                  >
+                    <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Idea</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCaption((c) =>
+                        c.trim()
+                          ? `${c.trim()} · Shop the tagged item below!`
+                          : 'Golden hour creator drop scored with viral audio — tap below to shop the look!'
+                      )
+                    }
+                    aria-label="Enhance caption"
+                    className="h-8 px-2.5 rounded-lg bg-teal-500/12 text-teal-600 dark:text-teal-300 hover:bg-teal-500/20 inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Polish</span>
+                  </button>
+                </div>
                 {error && <p className="text-xs text-rose-500">{error}</p>}
               </div>
 
@@ -1005,6 +1163,71 @@ export function CreateView({
                 </div>
               </div>
 
+              {/* Post rows matching modern creator studio */}
+              <div className="rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.08] divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setVisibilityOpen(true)}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-black/[0.03] dark:hover:bg-white/[0.04] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-semibold">
+                    <Lock className="w-4 h-4 text-slate-500" />
+                    {formatVisibilityLabel(postSettings.visibility)}
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+
+                <div className="px-4 py-3 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setLinkOpen((prev) => !prev)}
+                    className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5 text-sm font-semibold">
+                      <Link2 className="w-4 h-4 text-slate-500" />
+                      Link {postSettings.externalLink ? '· Attached' : ''}
+                    </span>
+                    <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform ${linkOpen ? 'rotate-90' : ''}`} />
+                  </button>
+                  {linkOpen && (
+                    <input
+                      type="url"
+                      value={postSettings.externalLink || ''}
+                      onChange={(e) => setPostSettings({ ...postSettings, externalLink: e.target.value })}
+                      placeholder="https://yourstore.com/drop"
+                      className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#0c0d10] border border-black/[0.08] dark:border-white/[0.1] text-xs focus:outline-none"
+                    />
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDisclosureOpen(true)}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-black/[0.03] dark:hover:bg-white/[0.04] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-semibold">
+                    <Megaphone className="w-4 h-4 text-slate-500" />
+                    Content disclosure and ads
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-neutral-400">
+                    {postSettings.commercialContent || postSettings.adAuthorization ? 'On' : ''}
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen(true)}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-black/[0.03] dark:hover:bg-white/[0.04] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-semibold">
+                    <MoreHorizontal className="w-4 h-4 text-slate-500" />
+                    More
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </button>
+              </div>
+
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-slate-600 dark:text-neutral-300">Overlay Style</p>
                 <div className="grid grid-cols-3 gap-2">
@@ -1031,13 +1254,32 @@ export function CreateView({
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="w-full h-12 rounded-full bg-violet-600 hover:bg-violet-500 text-white font-display text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <PlusSquare className="w-4 h-4" />
-                <span>Publish to Watch Feed (+1.50 LEE)</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleSaveDraftClick}
+                  className="h-12 px-5 rounded-full bg-slate-100 dark:bg-white/[0.09] hover:bg-slate-200 dark:hover:bg-white/[0.14] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Archive className="w-4 h-4" />
+                  <span>Drafts</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePostStory}
+                  className="h-12 px-4 rounded-full border border-black/[0.12] dark:border-white/[0.15] hover:border-violet-500 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Your Story</span>
+                </button>
+
+                <button
+                  type="submit"
+                  className="flex-1 min-w-[160px] h-12 rounded-full bg-rose-500 hover:bg-rose-600 text-white font-display text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <PlusSquare className="w-4 h-4" />
+                  <span>Post (+1.50 LEE)</span>
+                </button>
+              </div>
 
               {onOpenGuidelines && (
                 <button
@@ -1117,6 +1359,27 @@ export function CreateView({
           </div>
         )}
       </div>
+
+      <MorePostOptionsSheet
+        open={moreOpen}
+        settings={postSettings}
+        onChange={setPostSettings}
+        onClose={() => setMoreOpen(false)}
+      />
+
+      <DisclosureAdsModal
+        open={disclosureOpen}
+        settings={postSettings}
+        onSave={setPostSettings}
+        onClose={() => setDisclosureOpen(false)}
+      />
+
+      <VisibilityPickerSheet
+        open={visibilityOpen}
+        value={postSettings.visibility}
+        onChange={(visibility) => setPostSettings({ ...postSettings, visibility })}
+        onClose={() => setVisibilityOpen(false)}
+      />
     </div>
   );
 }

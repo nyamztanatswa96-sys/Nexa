@@ -22,6 +22,40 @@ import {
   validateAuthForm,
   validateHandle,
 } from './nexaLogic.ts';
+import {
+  COMMUNITY_GUIDELINES,
+  GALLERY_PHOTOS,
+  VIRAL_TRACKS,
+} from '../data/contentHub.ts';
+import {
+  calculateAdCampaignEstimate,
+  filterGalleryPhotos,
+  filterGuidelines,
+  filterViralTracks,
+} from './hubLogic.ts';
+import {
+  filterRelatedSearches,
+  formatRepostLabel,
+  formatVisibilityLabel,
+  generateAdVideoCode,
+} from './studioLogic.ts';
+import {
+  buildDeezerEmbedUrl,
+  buildStreamingLinks,
+  buildYouTubeEmbedUrl,
+  formatTrackDuration,
+  isValidDeezerId,
+  isValidYouTubeId,
+} from './streamingLogic.ts';
+import { SEED_SERVICES } from '../data/services.ts';
+import {
+  buildExternalSearchEngines,
+  buildTrackTimelineCues,
+  filterRealisticServices,
+  getMusicProfileForTrack,
+  getSimilarTracks,
+  isContentSafeQuery,
+} from './musicProfileLogic.ts';
 
 test('formatCompactCount formats reference views accurately', () => {
   assert.equal(formatCompactCount(39670), '39.67k');
@@ -80,7 +114,7 @@ test('filterAndSortMarketProducts filters Electronics and sorts by price', () =>
   );
   assert.ok(electronics.length >= 4);
   assert.equal(electronics[0].title, 'Nexa Smart Watch');
-  assert.equal(electronics[electronics.length - 1].title, 'iPhone 17 Pro');
+  assert.equal(electronics[electronics.length - 1].title, 'ProBook 14" M4 Studio Laptop');
 });
 
 test('swapLeeValue converts LEE to USD accurately', () => {
@@ -162,18 +196,6 @@ test('getEarnMultiplier and getPlanMonthlyPrice return accurate tier values', ()
   assert.equal(getPlanMonthlyPrice('elite', 'yearly'), 23.99);
 });
 
-import {
-  COMMUNITY_GUIDELINES,
-  GALLERY_PHOTOS,
-  VIRAL_TRACKS,
-} from '../data/contentHub.ts';
-import {
-  calculateAdCampaignEstimate,
-  filterGalleryPhotos,
-  filterGuidelines,
-  filterViralTracks,
-} from './hubLogic.ts';
-
 test('estimateMonthlyRevenue scales up with tier and respects adShare toggle', () => {
   const freeEst = estimateMonthlyRevenue({
     monthlyViews: 100000,
@@ -200,12 +222,16 @@ test('estimateMonthlyRevenue scales up with tier and respects adShare toggle', (
   assert.equal(noAdEst.adRevenue, 0);
 });
 
-test('filterViralTracks matches Restart by Justin99, Bass on Max, Lekunye, and Dry Wave', () => {
+test('filterViralTracks matches Headlights, Restart, Bass on Max, Lekunye, and Dry Wave with real previews', () => {
+  assert.ok(filterViralTracks(VIRAL_TRACKS, 'EDM', 'headlights').some((t) => t.artist.includes('Alan Walker')));
+  assert.ok(filterViralTracks(VIRAL_TRACKS, 'EDM', 'faded').some((t) => t.title === 'Faded'));
+  assert.ok(filterViralTracks(VIRAL_TRACKS, 'Pop', 'water').some((t) => t.artist === 'Tyla'));
   assert.ok(filterViralTracks(VIRAL_TRACKS, 'All', 'justin99').some((t) => t.title === 'Restart'));
   assert.ok(filterViralTracks(VIRAL_TRACKS, 'Amapiano', 'bass on max').length === 1);
   assert.ok(filterViralTracks(VIRAL_TRACKS, 'Lekompo', 'lekunye').length === 1);
   assert.ok(filterViralTracks(VIRAL_TRACKS, 'Amapiano', 'dry wave').length === 1);
   assert.equal(filterViralTracks(VIRAL_TRACKS, '3-Step', 'nonexistent').length, 0);
+  assert.ok(VIRAL_TRACKS.every((t) => typeof t.previewUrl === 'string' && t.previewUrl.startsWith('https://')));
 });
 
 test('calculateAdCampaignEstimate returns valid reach, clicks, CPC, and daily budget', () => {
@@ -228,5 +254,144 @@ test('filterGalleryPhotos and filterGuidelines filter accurately', () => {
   const musicRules = filterGuidelines(COMMUNITY_GUIDELINES, 'justin99');
   assert.equal(musicRules.length, 1);
   assert.equal(musicRules[0].id, 'g-music');
+});
+
+test('generateAdVideoCode returns NX-XXXX-XXXX formatted code', () => {
+  const code = generateAdVideoCode('reel-demo-1234abcd');
+  assert.match(code, /^NX-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  assert.equal(code, 'NX-1234-ABCD');
+});
+
+test('formatRepostLabel formats solo, combined, and count states accurately', () => {
+  assert.equal(formatRepostLabel({ repostedByMe: true, repostCount: 1 }), 'You reposted');
+  assert.equal(
+    formatRepostLabel({ repostedByMe: true, repostCount: 3, repostedByLabel: 'Justin99' }),
+    'You & Justin99 reposted'
+  );
+  assert.equal(formatRepostLabel({ repostCount: 4 }), '4 reposted');
+  assert.equal(formatRepostLabel({ repostCount: 0 }), null);
+});
+
+test('filterRelatedSearches returns matching curated items or dynamic suggestions', () => {
+  const curated = filterRelatedSearches('');
+  assert.equal(curated.length, 6);
+  const matched = filterRelatedSearches('justin99');
+  assert.ok(matched.some((s) => s.includes('justin99')));
+  const fallback = filterRelatedSearches('vintage camera');
+  assert.ok(fallback.some((s) => s.includes('vintage camera')));
+});
+
+test('formatVisibilityLabel maps privacy options to clear labels', () => {
+  assert.equal(formatVisibilityLabel('everyone'), 'Everyone can view this post');
+  assert.equal(formatVisibilityLabel('friends'), 'Friends can view this post');
+  assert.equal(formatVisibilityLabel('only-me'), 'Only you can view this post');
+});
+
+test('all curated tracks carry real full-length durations, verified YouTube IDs, and Deezer IDs', () => {
+  assert.equal(VIRAL_TRACKS.length, 15);
+  for (const t of VIRAL_TRACKS) {
+    assert.ok(t.durationSec > 120, `${t.title} should have full-length duration`);
+    assert.ok(isValidYouTubeId(t.youtubeVideoId), `${t.title} needs valid YouTube ID`);
+    assert.ok(isValidDeezerId(t.deezerId), `${t.title} needs valid Deezer ID`);
+  }
+});
+
+test('streamingLogic builds safe embed URLs and all 8 streaming platform options', () => {
+  assert.equal(formatTrackDuration(158), '2:38');
+  assert.equal(formatTrackDuration(342), '5:42');
+  assert.equal(formatTrackDuration(0), '0:00');
+  assert.equal(
+    buildYouTubeEmbedUrl('kyLuzKbgXAs', true),
+    'https://www.youtube-nocookie.com/embed/kyLuzKbgXAs?autoplay=1&rel=0&modestbranding=1&playsinline=1'
+  );
+  assert.equal(buildYouTubeEmbedUrl('bad-id'), '');
+  assert.equal(
+    buildDeezerEmbedUrl('1633684282'),
+    'https://widget.deezer.com/widget/dark/track/1633684282'
+  );
+  const links = buildStreamingLinks({
+    title: 'Headlights (feat. KIDDO)',
+    artist: 'Alok & Alan Walker',
+    youtubeVideoId: 'kyLuzKbgXAs',
+    deezerId: '1633684282',
+  });
+  assert.equal(links.length, 8);
+  assert.equal(links.find((l) => l.id === 'youtube')?.url, 'https://www.youtube.com/watch?v=kyLuzKbgXAs');
+  assert.equal(links.find((l) => l.id === 'deezer')?.url, 'https://www.deezer.com/track/1633684282');
+  assert.ok(links.find((l) => l.id === 'spotify')?.url.includes('open.spotify.com/search/'));
+});
+
+test('getMusicProfileForTrack returns rich curated metadata and online fallback profiles', () => {
+  const headlights = VIRAL_TRACKS[0];
+  const curated = getMusicProfileForTrack(headlights);
+  assert.equal(curated.verifiedArtist, true);
+  assert.ok(curated.credits.length >= 3);
+  assert.ok(curated.audioDna.energy > 0 && curated.audioDna.energy <= 100);
+  assert.ok(curated.isrc.length > 5);
+
+  const onlineFallback = getMusicProfileForTrack({
+    id: 'online-99887766',
+    title: 'Midnight Groove',
+    artist: 'Studio Test',
+    albumOrSource: 'Live Search',
+    genre: 'Amapiano',
+    bpm: 113,
+    durationSec: 215,
+    usesCount: 5400,
+    trendTag: 'Full Track Available',
+    region: 'Global',
+    mood: 'Official Stream',
+    coverUrl: 'https://example.com/cover.jpg',
+    previewUrl: 'https://example.com/preview.mp3',
+    objectPosition: 'center',
+    searchQuery: 'Midnight Groove Studio Test',
+    accentColor: '#7c3aed',
+  });
+  assert.equal(onlineFallback.verifiedArtist, true);
+  assert.ok(onlineFallback.isrc.startsWith('NX'));
+  assert.equal(onlineFallback.contentRating, 'Clean');
+});
+
+test('buildTrackTimelineCues and getSimilarTracks produce valid ordered cues and matches', () => {
+  const cues = buildTrackTimelineCues(200, 'Amapiano');
+  assert.equal(cues.length, 5);
+  assert.equal(cues[0].startSec, 0);
+  assert.equal(cues[cues.length - 1].endSec, 200);
+  assert.equal(cues[2].label, 'Log Drum Drop');
+
+  const similar = getSimilarTracks(VIRAL_TRACKS[0], VIRAL_TRACKS, 4);
+  assert.equal(similar.length, 4);
+  assert.ok(similar.every((t) => t.id !== VIRAL_TRACKS[0].id));
+});
+
+test('buildExternalSearchEngines respects SafeSearch toggle and covers 8 engines', () => {
+  const safe = buildExternalSearchEngines('Headlights Alan Walker', true);
+  assert.equal(safe.length, 8);
+  assert.ok(safe.find((e) => e.id === 'google')?.url.includes('safe=active'));
+  assert.ok(safe.find((e) => e.id === 'bing')?.url.includes('adlt=strict'));
+  assert.ok(safe.find((e) => e.id === 'duckduckgo')?.url.includes('kp=1'));
+
+  const relaxed = buildExternalSearchEngines('Headlights Alan Walker', false);
+  assert.ok(!relaxed.find((e) => e.id === 'google')?.url.includes('safe=active'));
+  assert.ok(relaxed.find((e) => e.id === 'duckduckgo')?.url.includes('kp=-2'));
+
+  assert.equal(isContentSafeQuery('Headlights Alan Walker'), true);
+  assert.equal(isContentSafeQuery('free crack keygen download'), false);
+});
+
+test('filterRealisticServices and new flagship products carry complete realistic metadata', () => {
+  assert.equal(SEED_SERVICES.length, 6);
+  const musicServices = filterRealisticServices(SEED_SERVICES, 'Music');
+  assert.equal(musicServices.length, 2);
+  assert.ok(filterRealisticServices(SEED_SERVICES, 'All', 'delivery').some((s) => s.id === 'srv-same-day-delivery'));
+
+  const newIds = ['prod-macbook-m4', 'prod-dj-controller', 'prod-studio-mic', 'prod-cinema-rig'];
+  for (const id of newIds) {
+    const product = INITIAL_STATE.products.find((p) => p.id === id);
+    assert.ok(product, `Expected product ${id}`);
+    assert.equal(product.authenticityVerified, true);
+    assert.ok(product.warranty && product.warranty.length > 5);
+    assert.ok(product.specs && product.specs.length >= 2);
+  }
 });
 

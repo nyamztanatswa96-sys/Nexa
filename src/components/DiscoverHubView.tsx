@@ -7,18 +7,23 @@ import {
   Disc3,
   ExternalLink,
   Flag,
+  Globe,
+  Headphones,
   Heart,
   Image as ImageIcon,
+  Loader2,
   Megaphone,
   Music,
   Pause,
   Play,
   Plus,
+  Radio,
   Search,
   ShieldCheck,
   Sparkles,
   ThumbsUp,
   TrendingUp,
+  UserCheck,
   X,
 } from 'lucide-react';
 import type {
@@ -29,6 +34,7 @@ import type {
   MarketingCampaign,
   MusicGenre,
   Product,
+  StreamingPlatform,
   ViralTrack,
 } from '../types/nexa';
 import {
@@ -47,6 +53,7 @@ import {
   filterViralTracks,
 } from '../utils/hubLogic';
 import { formatCompactCount, formatCurrency } from '../utils/nexaLogic';
+import { formatTrackDuration, STREAMING_PLATFORM_PREFS } from '../utils/streamingLogic';
 import { MediaImage } from './MediaImage';
 
 export type DiscoverSubTab = 'music' | 'ads' | 'gallery' | 'updates' | 'guidelines';
@@ -73,6 +80,12 @@ interface DiscoverHubViewProps {
   onAcceptGuidelines: () => void;
   onSubmitReport: (report: Omit<ContentReport, 'id' | 'submittedAt' | 'status'>) => void;
   onNotify: (msg: string) => void;
+  preferredPlatform?: StreamingPlatform;
+  onChangePreferredPlatform?: (platform: StreamingPlatform) => void;
+  onStreamTrack?: (track: ViralTrack) => void;
+  onOpenMusicProfile?: (track: ViralTrack) => void;
+  safeContentEnabled?: boolean;
+  onToggleSafeContent?: () => void;
 }
 
 const SUB_TABS: Array<{ id: DiscoverSubTab; label: string; icon: typeof Music }> = [
@@ -83,9 +96,22 @@ const SUB_TABS: Array<{ id: DiscoverSubTab; label: string; icon: typeof Music }>
   { id: 'guidelines', label: 'Guidelines', icon: ShieldCheck },
 ];
 
-const MUSIC_GENRES: MusicGenre[] = ['All', 'Amapiano', 'Lekompo', '3-Step', 'Afro-Piano'];
+const MUSIC_GENRES: MusicGenre[] = ['All', 'EDM', 'Pop', 'Amapiano', 'Lekompo', '3-Step', 'Afro-Piano'];
 const GALLERY_CATS: GalleryCategory[] = ['All', 'Music', 'Streetwear', 'Studio', 'Beauty', 'Tech'];
 const CAMPAIGN_OBJECTIVES: CampaignObjective[] = ['Reach', 'Sound Viral', 'Shop Sales', 'Profile Growth'];
+
+interface OnlineTrackResult {
+  id: string;
+  title: string;
+  artist: string;
+  albumOrSource: string;
+  genre: string;
+  artworkUrl: string;
+  previewUrl: string;
+  durationSec: number;
+  deezerId?: string;
+  appleMusicUrl?: string;
+}
 
 const CAMPAIGN_VISUALS = [
   { label: 'Rooftop DJ Set', url: NEW_ASSETS.musicHero },
@@ -117,6 +143,12 @@ export function DiscoverHubView({
   onAcceptGuidelines,
   onSubmitReport,
   onNotify,
+  preferredPlatform = 'youtube',
+  onChangePreferredPlatform,
+  onStreamTrack,
+  onOpenMusicProfile,
+  safeContentEnabled = true,
+  onToggleSafeContent,
 }: DiscoverHubViewProps) {
   const [subTab, setSubTab] = useState<DiscoverSubTab>(initialTab);
 
@@ -124,6 +156,11 @@ export function DiscoverHubView({
   const [musicGenre, setMusicGenre] = useState<MusicGenre>('All');
   const [musicQuery, setMusicQuery] = useState('');
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
+  const [playingTrackLabel, setPlayingTrackLabel] = useState<string | null>(null);
+  const [onlineTracks, setOnlineTracks] = useState<OnlineTrackResult[]>([]);
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const [onlineSearchedTerm, setOnlineSearchedTerm] = useState('');
 
   // Gallery state
   const [galleryCat, setGalleryCat] = useState<GalleryCategory>('All');
@@ -192,13 +229,113 @@ export function DiscoverHubView({
     [campBudget, campDays, campObjective]
   );
 
+  const runOnlineMusicSearch = async (term: string) => {
+    const clean = term.trim();
+    if (clean.length < 2) {
+      setOnlineTracks([]);
+      setOnlineSearchedTerm('');
+      setOnlineError(null);
+      return;
+    }
+    setOnlineLoading(true);
+    setOnlineError(null);
+    setOnlineSearchedTerm(clean);
+    try {
+      const res = await fetch(`/api/music/search?term=${encodeURIComponent(clean)}`);
+      if (!res.ok) throw new Error('Search unavailable');
+      const data = (await res.json()) as { tracks?: OnlineTrackResult[] };
+      setOnlineTracks(Array.isArray(data.tracks) ? data.tracks.filter((t) => Boolean(t.previewUrl)) : []);
+    } catch {
+      setOnlineError('Could not load online songs right now. Try again shortly.');
+      setOnlineTracks([]);
+    } finally {
+      setOnlineLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab !== 'music') return;
+    const clean = musicQuery.trim();
+    if (clean.length < 2) {
+      setOnlineTracks([]);
+      setOnlineSearchedTerm('');
+      setOnlineError(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runOnlineMusicSearch(clean);
+    }, 380);
+    return () => window.clearTimeout(timer);
+  }, [musicQuery, subTab]);
+
+  const toViralTrack = (item: OnlineTrackResult): ViralTrack => ({
+    id: item.id,
+    title: item.title,
+    artist: item.artist,
+    albumOrSource: item.albumOrSource || 'Live Search',
+    genre: item.genre.toLowerCase().includes('pop')
+      ? 'Pop'
+      : item.genre.toLowerCase().includes('dance') || item.genre.toLowerCase().includes('electronic')
+        ? 'EDM'
+        : 'Amapiano',
+    bpm: 120,
+    durationSec: item.durationSec > 30 ? item.durationSec : 180,
+    usesCount: 12500,
+    trendTag: 'Full Track Available',
+    region: 'Global',
+    mood: 'Official Stream',
+    coverUrl: item.artworkUrl,
+    previewUrl: item.previewUrl,
+    deezerId: item.deezerId,
+    appleMusicUrl: item.appleMusicUrl,
+    objectPosition: 'center',
+    searchQuery: `${item.title} ${item.artist}`,
+    accentColor: '#7c3aed',
+  });
+
   const handleTogglePlayTrack = (track: ViralTrack) => {
     if (playingTrackId === track.id) {
       audioPreview.stop();
       setPlayingTrackId(null);
+      setPlayingTrackLabel(null);
     } else {
-      audioPreview.play(track);
+      audioPreview.play(track, {
+        onEnded: () => {
+          setPlayingTrackId(null);
+          setPlayingTrackLabel(null);
+        },
+        onError: (msg) => {
+          setPlayingTrackId(null);
+          setPlayingTrackLabel(null);
+          onNotify(msg);
+          onStreamTrack?.(track);
+        },
+      });
       setPlayingTrackId(track.id);
+      setPlayingTrackLabel(`${track.title} (30s snippet)`);
+    }
+  };
+
+  const handleTogglePlayOnline = (track: OnlineTrackResult) => {
+    if (playingTrackId === track.id) {
+      audioPreview.stop();
+      setPlayingTrackId(null);
+      setPlayingTrackLabel(null);
+    } else {
+      audioPreview.playUrl(track.id, track.previewUrl, {
+        onEnded: () => {
+          setPlayingTrackId(null);
+          setPlayingTrackLabel(null);
+        },
+        onError: (msg) => {
+          setPlayingTrackId(null);
+          setPlayingTrackLabel(null);
+          onNotify(msg);
+          onStreamTrack?.(toViralTrack(track));
+        },
+      });
+      setPlayingTrackId(track.id);
+      setPlayingTrackLabel(`${track.title} (30s snippet)`);
     }
   };
 
@@ -283,15 +420,21 @@ export function DiscoverHubView({
             </div>
           </div>
 
-          {playingTrack && (
+          {playingTrackId && (
             <button
               type="button"
-              onClick={() => handleTogglePlayTrack(playingTrack)}
+              onClick={() => {
+                audioPreview.stop();
+                setPlayingTrackId(null);
+                setPlayingTrackLabel(null);
+              }}
               className="h-10 px-4 rounded-xl bg-violet-600 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Pause className="w-3.5 h-3.5" />
-              <span className="truncate max-w-[160px]">Playing: {playingTrack.title}</span>
-              <span className="font-mono-num opacity-80">{playingTrack.bpm} BPM</span>
+              <span className="truncate max-w-[200px]">
+                Playing: {playingTrack?.title ?? playingTrackLabel ?? 'Preview'}
+              </span>
+              {playingTrack && <span className="font-mono-num opacity-80">{playingTrack.bpm} BPM</span>}
             </button>
           )}
         </header>
@@ -327,45 +470,55 @@ export function DiscoverHubView({
         {/* === TAB 1: VIRAL MUSIC === */}
         {subTab === 'music' && (
           <div className="space-y-6">
-            {/* Hero Spotlight: Restart by Justin99 */}
+            {/* Hero Spotlight: Full Official Song Streaming */}
             <section className="relative rounded-3xl overflow-hidden bg-[#14111e] text-white min-h-[250px] flex items-end">
               <MediaImage
                 src={NEW_ASSETS.musicHero}
-                alt="Cape Town sunset rooftop Amapiano DJ session"
+                alt="Cape Town sunset rooftop DJ session"
                 className="absolute inset-0 w-full h-full object-cover object-[68%_35%]"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/15" />
-              <div className="relative z-10 w-full p-6 sm:p-8 flex flex-col md:flex-row md:items-end justify-between gap-5">
+              <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/55 to-black/15 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/10 pointer-events-none" />
+              <div className="relative z-10 w-full p-6 sm:p-8 flex flex-col justify-end gap-5">
                 <div className="space-y-2 max-w-2xl">
-                  <p className="text-xs font-medium text-amber-300">
-                    Viral Audio Chart · TikTok & Google Trending · South Africa & Global
+                  <p className="text-xs font-semibold text-amber-300 drop-shadow-sm">
+                    Full-Length Official Audio · YouTube · Deezer · Spotify · Apple Music · Audiomack
                   </p>
-                  <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight [text-wrap:balance]">
-                    Restart — Justin99 & Trending Amapiano
+                  <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight [text-wrap:balance] drop-shadow-sm">
+                    Headlights — Alan Walker, Restart & Lekunye
                   </h2>
-                  <p className="text-sm text-white/80 leading-relaxed max-w-xl">
-                    Preview tempo-accurate log-drum beats for Restart, Bass on Max, Lekunye, Dry Wave, Gumba Fire, and Nakupenda. Tap Use Sound to score your next reel inside Nexa Camera.
+                  <p className="text-sm text-white/85 leading-relaxed max-w-xl">
+                    Stream complete, full-length official tracks inside Nexa or launch directly in your favorite streaming service — zero fake synth audio.
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => handleTogglePlayTrack(VIRAL_TRACKS[0])}
+                    onClick={() => onStreamTrack?.(VIRAL_TRACKS[0])}
                     className="h-11 px-5 rounded-xl bg-white text-[#0c0d10] hover:bg-neutral-200 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
                   >
-                    {playingTrackId === VIRAL_TRACKS[0].id ? (
-                      <>
-                        <Pause className="w-4 h-4" />
-                        <span>Pause Preview</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-4 h-4 fill-[#0c0d10]" />
-                        <span>Play Restart</span>
-                      </>
-                    )}
+                    <Radio className="w-4 h-4 text-red-600" />
+                    <span>Play Full Headlights</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => onStreamTrack?.(VIRAL_TRACKS[1])}
+                    className="h-11 px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <Play className="w-4 h-4 fill-white" />
+                    <span>Full Restart</span>
+                  </button>
+                  {onOpenMusicProfile && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenMusicProfile(VIRAL_TRACKS[0])}
+                      className="h-11 px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                    >
+                      <UserCheck className="w-4 h-4 text-violet-300" />
+                      <span>Track Profile</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onUseSound(VIRAL_TRACKS[0])}
@@ -375,6 +528,47 @@ export function DiscoverHubView({
                     <span>Use in Camera</span>
                   </button>
                 </div>
+              </div>
+            </section>
+
+            {/* Streaming Service Options Bar */}
+            <section className="rounded-2xl bg-white dark:bg-[#14171c] border border-black/[0.08] dark:border-white/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-violet-600/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                  <Headphones className="w-4 h-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-bold">Streaming Service</p>
+                  <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    Default player for full-length songs
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {STREAMING_PLATFORM_PREFS.map((srv) => {
+                  const active = preferredPlatform === srv.id;
+                  return (
+                    <button
+                      key={srv.id}
+                      type="button"
+                      onClick={() => {
+                        onChangePreferredPlatform?.(srv.id);
+                        onNotify(`Default streaming service: ${srv.label}`);
+                      }}
+                      className={`h-8 px-3 rounded-lg text-[11.5px] font-semibold border whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                        active
+                          ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-[#0c0d10] dark:border-white'
+                          : 'border-black/[0.1] dark:border-white/[0.12] text-slate-600 dark:text-neutral-300 hover:border-slate-400'
+                      }`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: srv.accentHex }}
+                      />
+                      <span>{srv.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
 
@@ -397,16 +591,50 @@ export function DiscoverHubView({
                 ))}
               </div>
 
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="search"
-                  value={musicQuery}
-                  onChange={(e) => setMusicQuery(e.target.value)}
-                  placeholder="Search song, artist, or vibe..."
-                  aria-label="Search viral music"
-                  className="w-full h-10 pl-10 pr-4 rounded-xl bg-white dark:bg-[#14171c] border border-black/[0.08] dark:border-white/[0.08] text-sm focus:outline-none focus:border-violet-500"
-                />
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void runOnlineMusicSearch(musicQuery);
+                  }}
+                  className="relative flex-1 sm:w-72 flex items-center gap-2 min-w-0"
+                >
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="search"
+                      value={musicQuery}
+                      onChange={(e) => setMusicQuery(e.target.value)}
+                      placeholder="Search any song or artist..."
+                      aria-label="Search viral music"
+                      className="w-full h-10 pl-10 pr-3 rounded-xl bg-white dark:bg-[#14171c] border border-black/[0.08] dark:border-white/[0.08] text-sm focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+                  {musicQuery.trim().length >= 2 && (
+                    <button
+                      type="submit"
+                      className="h-10 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                    >
+                      Search
+                    </button>
+                  )}
+                </form>
+
+                {onToggleSafeContent && (
+                  <button
+                    type="button"
+                    onClick={onToggleSafeContent}
+                    aria-pressed={safeContentEnabled}
+                    className={`h-10 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      safeContentEnabled
+                        ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                        : 'border-black/[0.1] dark:border-white/[0.14] text-slate-500 dark:text-neutral-400'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span>{safeContentEnabled ? 'Safe: ON' : 'Safe: OFF'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -419,102 +647,129 @@ export function DiscoverHubView({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
                 {filteredTracks.map((track, idx) => {
                   const isPlaying = playingTrackId === track.id;
                   const saved = savedTrackIds.includes(track.id);
                   return (
                     <article
                       key={track.id}
-                      className={`rounded-2xl bg-white dark:bg-[#14171c] border p-4 flex items-center gap-4 transition-colors ${
+                      className={`rounded-2xl bg-white dark:bg-[#14171c] border p-3.5 sm:p-4 flex flex-col gap-3 transition-colors overflow-hidden ${
                         isPlaying
                           ? 'border-violet-500'
                           : 'border-black/[0.08] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/20'
                       }`}
                     >
-                      <span className="font-mono-num text-xs font-semibold text-slate-400 dark:text-neutral-500 w-5 text-center shrink-0">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePlayTrack(track)}
-                        aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title} by ${track.artist}`}
-                        className="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-black cursor-pointer group"
-                      >
-                        <MediaImage
-                          src={track.coverUrl}
-                          alt={track.title}
-                          objectPosition={track.objectPosition}
-                          className={`w-full h-full object-cover transition-transform duration-300 ${
-                            isPlaying ? 'scale-110 brightness-75' : 'group-hover:scale-105'
-                          }`}
-                        />
-                        <span className="absolute inset-0 bg-black/35 flex items-center justify-center text-white">
-                          {isPlaying ? (
-                            <Pause className="w-5 h-5" />
-                          ) : (
-                            <Play className="w-5 h-5 ml-0.5 fill-white" />
-                          )}
+                      {/* Top Row: Index + Cover Art + Full Track Metadata */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="font-mono-num text-xs font-semibold text-slate-400 dark:text-neutral-500 w-5 text-center shrink-0">
+                          {String(idx + 1).padStart(2, '0')}
                         </span>
-                      </button>
 
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-display text-base font-bold truncate">
-                            {track.title}
-                          </h3>
-                          {isPlaying && (
-                            <span className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 shrink-0">
-                              Playing
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePlayTrack(track)}
+                          aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title} by ${track.artist}`}
+                          className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 bg-black cursor-pointer group"
+                        >
+                          <MediaImage
+                            src={track.coverUrl}
+                            alt={track.title}
+                            objectPosition={track.objectPosition}
+                            className={`w-full h-full object-cover transition-transform duration-300 ${
+                              isPlaying ? 'scale-110 brightness-75' : 'group-hover:scale-105'
+                            }`}
+                          />
+                          <span className="absolute inset-0 bg-black/35 flex items-center justify-center text-white">
+                            {isPlaying ? (
+                              <Pause className="w-5 h-5" />
+                            ) : (
+                              <Play className="w-5 h-5 ml-0.5 fill-white" />
+                            )}
+                          </span>
+                        </button>
+
+                        <div className="flex-1 min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => onOpenMusicProfile?.(track)}
+                              className="font-display text-[15px] sm:text-base font-bold truncate hover:text-violet-600 dark:hover:text-violet-400 text-left cursor-pointer"
+                            >
+                              {track.title}
+                            </button>
+                            {isPlaying && (
+                              <span className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 shrink-0">
+                                Playing
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-600 dark:text-neutral-300 truncate">
+                            {track.artist}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-neutral-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            <span className="whitespace-nowrap">{track.genre}</span>
+                            <span className="font-mono-num font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                              · {formatTrackDuration(track.durationSec)} Full
                             </span>
-                          )}
+                            <span className="font-mono-num whitespace-nowrap">· {track.bpm} BPM</span>
+                          </p>
+                          <p className="text-[11px] text-slate-400 dark:text-neutral-500 truncate">
+                            {track.trendTag} · {formatCompactCount(track.usesCount)} videos
+                          </p>
                         </div>
-                        <p className="text-xs text-slate-600 dark:text-neutral-300 truncate">
-                          {track.artist}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-neutral-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span>{track.genre}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-num">{track.bpm} BPM</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">{formatCompactCount(track.usesCount)} videos</span>
-                        </p>
-                        <p className="text-[11px] text-slate-400 dark:text-neutral-500 truncate">
-                          {track.trendTag} · {track.region}
-                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => onToggleSaveTrack(track.id)}
+                          aria-label={saved ? `Remove ${track.title} from saved sounds` : `Save ${track.title}`}
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 self-start ${
+                            saved
+                              ? 'bg-violet-600 border-violet-600 text-white'
+                              : 'border-black/[0.1] dark:border-white/[0.12] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <Bookmark className={`w-4 h-4 ${saved ? 'fill-white' : ''}`} />
+                        </button>
                       </div>
 
-                      <div className="flex flex-col items-end gap-2 shrink-0">
-                        <div className="flex items-center gap-1.5">
+                      {/* Bottom Action Bar: Single crisp row on 360px mobile and desktop */}
+                      <div className="pt-2.5 border-t border-black/[0.06] dark:border-white/[0.07] flex items-center gap-1.5 sm:gap-2 flex-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => onStreamTrack?.(track)}
+                          aria-label={`Play full song ${track.title}`}
+                          className="h-9 px-2 sm:px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap flex-1 sm:flex-none min-w-0"
+                        >
+                          <Radio className="w-3.5 h-3.5 shrink-0" />
+                          <span>Play Full</span>
+                        </button>
+                        {onOpenMusicProfile && (
                           <button
                             type="button"
-                            onClick={() => onToggleSaveTrack(track.id)}
-                            aria-label={saved ? `Remove ${track.title} from saved sounds` : `Save ${track.title}`}
-                            className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
-                              saved
-                                ? 'bg-violet-600 border-violet-600 text-white'
-                                : 'border-black/[0.1] dark:border-white/[0.12] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-                            }`}
+                            onClick={() => onOpenMusicProfile(track)}
+                            aria-label={`Open music profile for ${track.title}`}
+                            className="h-9 px-2 sm:px-3 rounded-xl border border-black/[0.1] dark:border-white/[0.12] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap flex-1 sm:flex-none min-w-0"
                           >
-                            <Bookmark className={`w-4 h-4 ${saved ? 'fill-white' : ''}`} />
+                            <UserCheck className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                            <span>Profile</span>
                           </button>
-                          <a
-                            href={`https://www.google.com/search?q=${encodeURIComponent(track.searchQuery)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={`Search ${track.title} on Google`}
-                            className="w-9 h-9 rounded-lg border border-black/[0.1] dark:border-white/[0.12] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] flex items-center justify-center"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                          </a>
-                        </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onStreamTrack?.(track)}
+                          aria-label={`Streaming options for ${track.title}`}
+                          className="h-9 px-2 sm:px-3 rounded-xl border border-black/[0.1] dark:border-white/[0.12] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap flex-1 sm:flex-none min-w-0"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>Stream</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => onUseSound(track)}
-                          className="h-8 px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-[#0c0d10] hover:opacity-90 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                          className="h-9 px-2.5 sm:px-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-[#0c0d10] hover:opacity-90 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center cursor-pointer whitespace-nowrap shrink-0 sm:ml-auto"
                         >
-                          Use Sound
+                          Use
                         </button>
                       </div>
                     </article>
@@ -523,8 +778,115 @@ export function DiscoverHubView({
               </div>
             )}
 
+            {/* Live Online Song Search Results */}
+            {(onlineLoading || onlineError || onlineTracks.length > 0) && (
+              <section className="space-y-3 pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-base font-bold flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-violet-500" />
+                    <span>
+                      {onlineLoading
+                        ? `Searching online for "${onlineSearchedTerm}"...`
+                        : `Online Results for "${onlineSearchedTerm}"`}
+                    </span>
+                  </h3>
+                  {onlineLoading && <Loader2 className="w-4 h-4 animate-spin text-violet-500" />}
+                </div>
+
+                {onlineError && (
+                  <p className="text-xs text-rose-500">{onlineError}</p>
+                )}
+
+                {!onlineLoading && onlineTracks.length > 0 && (
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                    {onlineTracks.map((track) => {
+                      const isPlaying = playingTrackId === track.id;
+                      return (
+                        <article
+                          key={track.id}
+                          className={`rounded-2xl bg-white dark:bg-[#14171c] border p-3.5 flex flex-col gap-3 transition-colors overflow-hidden ${
+                            isPlaying
+                              ? 'border-violet-500'
+                              : 'border-black/[0.08] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/20'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePlayOnline(track)}
+                              aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                              className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-black cursor-pointer group"
+                            >
+                              <MediaImage
+                                src={track.artworkUrl}
+                                alt={track.title}
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute inset-0 bg-black/35 flex items-center justify-center text-white">
+                                {isPlaying ? (
+                                  <Pause className="w-4 h-4" />
+                                ) : (
+                                  <Play className="w-4 h-4 ml-0.5 fill-white" />
+                                )}
+                              </span>
+                            </button>
+
+                            <div className="flex-1 min-w-0 space-y-0.5">
+                              <button
+                                type="button"
+                                onClick={() => onOpenMusicProfile?.(toViralTrack(track))}
+                                className="font-display text-sm font-bold truncate hover:text-violet-600 dark:hover:text-violet-400 text-left block max-w-full cursor-pointer"
+                              >
+                                {track.title}
+                              </button>
+                              <p className="text-xs text-slate-600 dark:text-neutral-300 truncate">{track.artist}</p>
+                              <p className="text-[11px] text-slate-400 dark:text-neutral-500 truncate">
+                                <span className="font-mono-num font-semibold text-emerald-600 dark:text-emerald-400">
+                                  {formatTrackDuration(track.durationSec)} Full
+                                </span>
+                                <span aria-hidden="true"> · </span>
+                                <span>{track.albumOrSource}</span>
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="pt-2.5 border-t border-black/[0.06] dark:border-white/[0.07] flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onStreamTrack?.(toViralTrack(track))}
+                              className="h-9 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap flex-1 sm:flex-none"
+                            >
+                              <Radio className="w-3.5 h-3.5 shrink-0" />
+                              <span>Play Full</span>
+                            </button>
+                            {onOpenMusicProfile && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenMusicProfile(toViralTrack(track))}
+                                className="h-9 px-3 rounded-xl border border-black/[0.1] dark:border-white/[0.12] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap flex-1 sm:flex-none"
+                              >
+                                <UserCheck className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                                <span>Profile</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onUseSound(toViralTrack(track))}
+                              className="h-9 px-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-[#0c0d10] hover:opacity-90 text-xs font-semibold inline-flex items-center justify-center cursor-pointer whitespace-nowrap sm:ml-auto"
+                            >
+                              Use
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
             <p className="text-xs text-slate-500 dark:text-neutral-400">
-              Audio previews are synthesized in-browser at each track’s exact tempo (BPM) for instant offline playback with artist credits linked for discovery.
+              Full official songs stream inside the in-app YouTube / Deezer player or open directly in Spotify, Apple Music, YT Music, Audiomack, SoundCloud, or Boomplay. Quick snippet buttons play real 30-second audio previews with zero synthetic audio.
             </p>
           </div>
         )}
@@ -925,6 +1287,7 @@ export function DiscoverHubView({
                             src={photo.imageUrl}
                             alt={photo.title}
                             objectPosition={photo.objectPosition}
+                            showHdBadge
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
                         </div>

@@ -21,7 +21,7 @@ export function GuestPreviewBanner({
   return (
     <div
       role="status"
-      className="shrink-0 w-full z-30 bg-gradient-to-r from-[#1c152b] via-[#171225] to-[#1c152b] border-b border-amber-400/25 text-white px-4 py-2 flex items-center justify-between gap-2"
+      className="shrink-0 w-full z-30 bg-gradient-to-r from-[#1c152b] via-[#171225] to-[#1c152b] border-b border-amber-400/25 text-white px-3.5 py-1.5 flex items-center justify-between gap-2"
     >
       <div className="flex items-center gap-2 min-w-0">
         <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />

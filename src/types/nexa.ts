@@ -36,6 +36,9 @@ export interface UserAccount {
   location: string;
   bio: string;
   avatarUrl: string;
+  bannerUrl?: string;
+  websiteUrl?: string;
+  statusNote?: string;
   verified: boolean;
   followers: number;
   following: number;
@@ -77,6 +80,44 @@ export interface Product {
   reviewsCount: number;
   inStock: boolean;
   featuredOnReel?: boolean;
+  warranty?: string;
+  deliveryEta?: string;
+  sku?: string;
+  specs?: string[];
+  authenticityVerified?: boolean;
+}
+
+export type ServiceCategory = 'All' | 'Music' | 'Delivery' | 'Production' | 'Tech Support' | 'Protection';
+
+export interface ServiceOffering {
+  id: string;
+  title: string;
+  provider: string;
+  category: Exclude<ServiceCategory, 'All'>;
+  price: number;
+  pricingUnit: string;
+  turnaround: string;
+  location: string;
+  rating: number;
+  completedCount: number;
+  imageUrl: string;
+  summary: string;
+  includes: string[];
+  verified: boolean;
+}
+
+export interface ServiceBooking {
+  id: string;
+  serviceId: string;
+  serviceTitle: string;
+  provider: string;
+  date: string;
+  location: string;
+  notes: string;
+  paymentMethod: string;
+  price: number;
+  status: 'Confirmed' | 'Scheduled';
+  createdAt: string;
 }
 
 export interface ReelComment {
@@ -91,8 +132,57 @@ export interface ReelComment {
 
 export type ReelOverlayVariant = 'tips' | 'card' | 'wide-cta';
 
+export type ReelVisibility = 'everyone' | 'friends' | 'only-me';
+
+export interface VisualPin {
+  id: string;
+  label: string;
+  xPercent: number;
+  yPercent: number;
+  productId: string;
+}
+
+export interface ReelPostSettings {
+  visibility: ReelVisibility;
+  allowComments: boolean;
+  allowReuse: boolean;
+  altText: string;
+  aiGenerated: boolean;
+  allowVisualSearch: boolean;
+  saveToDevice: boolean;
+  downloadWithWatermark: boolean;
+  commercialContent: boolean;
+  adAuthorization: boolean;
+  adAuthDurationDays: number;
+  adVideoCode?: string;
+  anchorAuthorization: boolean;
+  onlyShowAsAds: boolean;
+  externalLink?: string;
+}
+
+export interface ReelDraft {
+  id: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+  category: StyleCategory;
+  soundTrack: string;
+  productId: string;
+  sizeMb: number;
+  updatedAt: string;
+  postSettings: ReelPostSettings;
+}
+
+export interface PostingJob {
+  id: string;
+  title: string;
+  imageUrl: string;
+  progress: number;
+}
+
 export interface Reel {
   id: string;
+  title?: string;
   creatorName: string;
   creatorHandle: string;
   creatorLocation: string;
@@ -113,6 +203,12 @@ export interface Reel {
   shares: number;
   likedByMe: boolean;
   savedByMe: boolean;
+  repostedByMe?: boolean;
+  repostCount?: number;
+  repostedByLabel?: string;
+  repostedByAvatars?: string[];
+  reactionEmoji?: string;
+  visualPins?: VisualPin[];
   followingCreator: boolean;
   featuredProductId: string;
   secondaryProductId?: string;
@@ -121,7 +217,9 @@ export interface Reel {
   userCreated?: boolean;
   pinned?: boolean;
   isPrivate?: boolean;
+  isStory?: boolean;
   musicTrackId?: string;
+  postSettings?: ReelPostSettings;
 }
 
 export interface CartItem {
@@ -309,11 +407,16 @@ export interface NexaAppState {
   marketingCampaigns?: MarketingCampaign[];
   guidelinesAcceptedAt?: string;
   contentReports?: ContentReport[];
+  drafts?: ReelDraft[];
+  hiddenReelIds?: string[];
+  repostedReelIds?: string[];
+  serviceBookings?: ServiceBooking[];
+  safeContentEnabled?: boolean;
   lastCloudSync?: string;
   settings: NexaSettings;
 }
 
-export type MusicGenre = 'All' | 'Amapiano' | 'Lekompo' | '3-Step' | 'Afro-Piano';
+export type MusicGenre = 'All' | 'Amapiano' | 'Lekompo' | '3-Step' | 'Afro-Piano' | 'EDM' | 'Pop';
 
 export interface ViralTrack {
   id: string;
@@ -331,8 +434,16 @@ export interface ViralTrack {
   objectPosition?: string;
   searchQuery: string;
   accentColor: string;
-  /** Distinct chord/log-drum synthesis preset so each track plays a unique preview groove */
-  synthPreset: {
+  /** Official 30-second AAC/MP3 audio snippet URL for instant in-feed playback */
+  previewUrl?: string;
+  /** Verified official YouTube video ID for full-length in-app streaming */
+  youtubeVideoId?: string;
+  /** Verified Deezer track ID for embedded player and direct link */
+  deezerId?: string;
+  /** Direct Apple Music link when available */
+  appleMusicUrl?: string;
+  /** Legacy metadata kept optional for backward compatibility */
+  synthPreset?: {
     baseFreq: number;
     chords: number[][];
     bassPattern: number[];
@@ -341,6 +452,16 @@ export interface ViralTrack {
     swing: number;
   };
 }
+
+export type StreamingPlatform =
+  | 'youtube'
+  | 'youtube-music'
+  | 'spotify'
+  | 'apple-music'
+  | 'deezer'
+  | 'soundcloud'
+  | 'audiomack'
+  | 'boomplay';
 
 export interface SponsoredAd {
   id: string;

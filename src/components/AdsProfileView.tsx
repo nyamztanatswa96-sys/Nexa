@@ -2,9 +2,11 @@ import { useState } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
+  Briefcase,
   MessageCircle,
   Package,
   Share2,
+  ShieldCheck,
   ShoppingBag,
   ShoppingCart,
   Star,
@@ -12,16 +14,19 @@ import {
   Truck,
   UserPlus,
 } from 'lucide-react';
-import type { OrderRecord, Product, ShopReview } from '../types/nexa';
+import type { OrderRecord, Product, ServiceBooking, ShopReview } from '../types/nexa';
 import { ASSETS } from '../data/seed';
 import { computeAverageRating, formatCompactCount, formatCurrency } from '../utils/nexaLogic';
 import { MediaImage } from './MediaImage';
+import { ServicesSection } from './ServicesSection';
 
 interface AdsProfileViewProps {
   products: Product[];
   orders: OrderRecord[];
   reviews: ShopReview[];
   followed: boolean;
+  serviceBookings?: ServiceBooking[];
+  onBookService?: (booking: ServiceBooking) => void;
   onBack: () => void;
   onToggleFollow: () => void;
   onMessageShop: () => void;
@@ -36,6 +41,8 @@ export function AdsProfileView({
   orders,
   reviews,
   followed,
+  serviceBookings = [],
+  onBookService,
   onBack,
   onToggleFollow,
   onMessageShop,
@@ -44,7 +51,7 @@ export function AdsProfileView({
   onAddReview,
   onShareShop,
 }: AdsProfileViewProps) {
-  const [activeTab, setActiveTab] = useState<'products' | 'orders' | 'reviews'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'services' | 'orders' | 'reviews'>('products');
   const [ratingDraft, setRatingDraft] = useState(5);
   const [commentDraft, setCommentDraft] = useState('');
 
@@ -175,19 +182,24 @@ export function AdsProfileView({
                 <Truck className="w-3.5 h-3.5" />
                 <span>Fast & Safe Delivery · EcoCash, Card & LEE Pay</span>
               </p>
+              <p className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-neutral-400 pt-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Authentic Sealed Guarantee · 28-Day Returns · EcoCash & Card Buyer Protection</span>
+              </p>
             </div>
           </div>
         </section>
 
         {/* Tabs */}
         <div
-          className="flex items-center gap-1 border-b border-black/[0.08] dark:border-white/[0.08]"
+          className="flex items-center gap-1 border-b border-black/[0.08] dark:border-white/[0.08] overflow-x-auto no-scrollbar"
           role="tablist"
           aria-label="Nexa Shop tabs"
         >
           {(
             [
               { id: 'products', label: `Products (${catalogToDisplay.length})`, icon: Store },
+              { id: 'services', label: 'Services (6)', icon: Briefcase },
               { id: 'orders', label: `Orders (${orders.length})`, icon: Package },
               { id: 'reviews', label: `Reviews (${reviews.length})`, icon: Star },
             ] as const
@@ -231,6 +243,7 @@ export function AdsProfileView({
                       src={product.imageUrl}
                       alt={product.title}
                       objectPosition={product.objectPosition}
+                      showHdBadge
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                     />
                     {product.discountPercent && (
@@ -266,6 +279,16 @@ export function AdsProfileView({
               </article>
             ))}
           </div>
+        )}
+
+        {/* Services Tab */}
+        {activeTab === 'services' && (
+          <ServicesSection
+            bookings={serviceBookings}
+            onBookService={(booking) => onBookService?.(booking)}
+            title="Nexa Shop Verified Services"
+            subtitle="Insured dispatch, creator studio sessions, mixing, live DJs, repairs, and NexaCare+ protection."
+          />
         )}
 
         {/* Orders Tab */}

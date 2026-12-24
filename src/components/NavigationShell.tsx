@@ -199,10 +199,10 @@ function ProfileNavIcon({
   if (avatarUrl) {
     return (
       <span
-        className={`block w-[25px] h-[25px] rounded-full overflow-hidden transition-all duration-200 ${
+        className={`block w-[24px] h-[24px] rounded-full overflow-hidden transition-all duration-200 ${
           active
-            ? 'ring-2 ring-violet-400 ring-offset-2 ring-offset-white dark:ring-offset-[#0f1118] scale-105 shadow-[0_0_12px_rgba(139,92,246,0.55)]'
-            : 'ring-1.5 ring-black/15 dark:ring-white/25 opacity-90'
+            ? 'ring-2 ring-violet-400 shadow-[0_0_10px_rgba(139,92,246,0.6)]'
+            : 'ring-1 ring-black/15 dark:ring-white/25 opacity-95'
         }`}
       >
         <img
@@ -506,7 +506,7 @@ export function MobileBottomNav({
       aria-label="Bottom navigation dock"
     >
       <nav
-        className="pointer-events-auto relative mx-auto max-w-[460px] h-[68px] rounded-[28px] grid grid-cols-5 items-center px-1.5 bg-white/92 dark:bg-[#0d0f16]/92 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.14] shadow-[0_18px_42px_-12px_rgba(0,0,0,0.62),0_4px_14px_-2px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.28)]"
+        className="pointer-events-auto relative mx-auto max-w-[460px] h-[66px] rounded-[26px] grid grid-cols-5 items-center px-1.5 bg-white/92 dark:bg-[#0d0f16]/94 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.13] shadow-[0_16px_38px_-12px_rgba(0,0,0,0.65),0_4px_12px_-2px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.24)]"
         aria-label="Mobile navigation"
       >
         {/* Top specular glass sheen */}
@@ -541,11 +541,11 @@ export function MobileBottomNav({
                 aria-current={active ? 'page' : undefined}
                 className="group relative flex flex-col items-center justify-center h-[54px] rounded-[20px] transition-all duration-150 cursor-pointer"
               >
-                <div className="flex items-center justify-center h-[24px]">
+                <div className="flex items-center justify-center h-[26px]">
                   <CreateNavIcon active={active} />
                 </div>
                 <span
-                  className={`text-[10px] leading-none mt-1.5 tracking-tight transition-colors ${
+                  className={`text-[10px] leading-none mt-1 tracking-tight transition-colors ${
                     active ? 'font-bold text-slate-950 dark:text-white' : 'font-medium text-slate-500 dark:text-neutral-400'
                   }`}
                 >
@@ -571,11 +571,11 @@ export function MobileBottomNav({
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-1.5 inset-y-0.5 rounded-[18px] bg-gradient-to-b from-black/[0.08] to-black/[0.04] dark:from-white/[0.14] dark:to-white/[0.05] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_8px_rgba(0,0,0,0.18)]"
+                  className="absolute inset-x-1 inset-y-0.5 rounded-[18px] bg-gradient-to-b from-black/[0.08] to-black/[0.04] dark:from-white/[0.13] dark:to-white/[0.05] shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]"
                 />
               )}
 
-              <div className="relative z-10 flex items-center justify-center transition-transform duration-150 group-active:scale-90">
+              <div className="relative z-10 flex items-center justify-center h-[26px] transition-transform duration-150 group-active:scale-90">
                 {id === 'watch' && <WatchNavIcon active={active} />}
                 {id === 'earn' && <EarnNavIcon active={active} />}
                 {id === 'market' && <MarketNavIcon active={active} />}
@@ -584,14 +584,14 @@ export function MobileBottomNav({
                 )}
 
                 {id === 'profile' && !isGuest && unreadAlerts > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums shadow-sm ring-1.5 ring-white dark:ring-[#0d0f16]">
+                  <span className="absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums shadow-sm ring-1 ring-white dark:ring-[#0d0f16]">
                     {unreadAlerts > 9 ? '9+' : unreadAlerts}
                   </span>
                 )}
               </div>
 
               <span
-                className={`relative z-10 text-[10px] leading-none mt-1.5 tracking-tight transition-all ${
+                className={`relative z-10 text-[10px] leading-none mt-1 tracking-tight transition-all ${
                   active ? 'font-bold' : 'font-medium'
                 }`}
               >
@@ -601,10 +601,10 @@ export function MobileBottomNav({
               {active && (
                 <span
                   aria-hidden="true"
-                  className={`absolute bottom-[3px] w-4 h-[2.5px] rounded-full ${
+                  className={`absolute bottom-[2.5px] w-4 h-[2px] rounded-full ${
                     id === 'earn'
                       ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]'
-                      : 'bg-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.9)]'
+                      : 'bg-violet-400 shadow-[0_0_8px_rgba(139,92,246,0.9)]'
                   }`}
                 />
               )}

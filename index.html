@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#6d28d9" />
+    <meta name="theme-color" content="#0b0c12" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Nexa" />
-    <link rel="icon" type="image/png" href="/favicon-64.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Nexa — Social E-Commerce & Creator Market</title>
     <meta name="description" content="Watch shoppable fashion and beauty reels, earn rewards, discover curated market pieces, and personalize your category profile on Nexa." />
@@ -20,10 +20,81 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #0b0c12;
+        color: #f8fafc;
+      }
+      .nexa-boot {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: radial-gradient(circle at 50% 42%, rgba(124, 58, 237, 0.22) 0%, #0b0c12 58%);
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      }
+      .nexa-boot-logo-wrap {
+        position: relative;
+        width: 84px;
+        height: 84px;
+        border-radius: 24px;
+        overflow: hidden;
+        box-shadow: 0 18px 48px -10px rgba(139, 92, 246, 0.55), 0 0 0 1px rgba(196, 181, 253, 0.28);
+        animation: nexaPulse 1.8s ease-in-out infinite;
+      }
+      .nexa-boot-logo-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .nexa-boot-title {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        margin: 0;
+        color: #ffffff;
+      }
+      .nexa-boot-track {
+        width: 132px;
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+        position: relative;
+      }
+      .nexa-boot-bar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 46%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #6366f1, #a855f7, #e879f9);
+        animation: nexaSlide 1.15s ease-in-out infinite;
+      }
+      @keyframes nexaPulse {
+        0%, 100% { transform: scale(1); box-shadow: 0 18px 48px -10px rgba(139, 92, 246, 0.45), 0 0 0 1px rgba(196, 181, 253, 0.24); }
+        50% { transform: scale(1.045); box-shadow: 0 22px 58px -8px rgba(168, 85, 247, 0.72), 0 0 0 1px rgba(216, 180, 254, 0.48); }
+      }
+      @keyframes nexaSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(260%); }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="nexa-boot" role="status" aria-label="Loading Nexa">
+        <div class="nexa-boot-logo-wrap">
+          <img src="/nexa-logo.png" alt="Nexa" width="84" height="84" />
+        </div>
+        <p class="nexa-boot-title">Nexa</p>
+        <div class="nexa-boot-track"><div class="nexa-boot-bar"></div></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
